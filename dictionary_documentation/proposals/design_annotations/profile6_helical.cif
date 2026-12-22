@@ -1,0 +1,188 @@
+data_helix
+_entry.id helix
+_struct.entry_id helix
+_struct.title 'Finite helical assembly'
+_struct.pdbx_structure_determination_methodology computational
+#
+loop_
+_chem_comp.id
+_chem_comp.type
+ALA 'L-peptide linking'
+#
+loop_
+_atom_type.symbol
+C
+#
+loop_
+_entity.id
+_entity.type
+_entity.src_method
+1 polymer syn
+#
+loop_
+_entity_poly.entity_id
+_entity_poly.type
+_entity_poly.pdbx_seq_one_letter_code_can
+1 'polypeptide(L)' A
+#
+loop_
+_entity_poly_seq.entity_id
+_entity_poly_seq.num
+_entity_poly_seq.mon_id
+1 1 ALA
+#
+loop_
+_struct_asym.id
+_struct_asym.entity_id
+A 1
+#
+loop_
+_ma_target_entity.entity_id
+_ma_target_entity.data_id
+_ma_target_entity.origin
+1 1 designed
+#
+loop_
+_ma_target_entity_instance.asym_id
+_ma_target_entity_instance.entity_id
+A 1
+#
+loop_
+_ma_data.id
+_ma_data.name
+_ma_data.content_type
+1 'Repeating unit' target
+2 'Modeled subset' 'model coordinates'
+#
+loop_
+_ma_data_group.ordinal_id
+_ma_data_group.group_id
+_ma_data_group.data_id
+1 1 1
+2 2 2
+#
+loop_
+_ma_protocol_step.ordinal_id
+_ma_protocol_step.protocol_id
+_ma_protocol_step.step_id
+_ma_protocol_step.method_type
+_ma_protocol_step.step_name
+_ma_protocol_step.input_data_group_id
+_ma_protocol_step.output_data_group_id
+1 1 1 modeling 'Illustrative computational model' 1 2
+#
+loop_
+_ma_model_list.ordinal_id
+_ma_model_list.model_name
+_ma_model_list.model_type
+_ma_model_list.data_id
+1 subset 'Ab initio model' 2
+#
+loop_
+_atom_site.id
+_atom_site.group_PDB
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_entity_id
+_atom_site.label_seq_id
+_atom_site.auth_asym_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.occupancy
+_atom_site.B_iso_or_equiv
+_atom_site.pdbx_PDB_model_num
+1 ATOM C CA . ALA A 1 1 A 1 0 0 1 ? 1
+#
+loop_
+_ma_feature_list.feature_id
+_ma_feature_list.feature_type
+_ma_feature_list.entity_type
+_ma_feature_list.details
+1 'entity instance' polymer 'A'
+#
+loop_
+_ma_entity_instance_feature.ordinal_id
+_ma_entity_instance_feature.feature_id
+_ma_entity_instance_feature.label_asym_id
+1 1 A
+#
+loop_
+_ma_design_condition.id
+_ma_design_condition.type
+_ma_design_condition.data_id
+_ma_design_condition.restraint_id
+_ma_design_condition.enforcement
+1 symmetry 1 . hard
+#
+loop_
+_ma_design_symmetry.ordinal_id
+_ma_design_symmetry.condition_id
+_ma_design_symmetry.feature_id
+_ma_design_symmetry.symbol
+_ma_design_symmetry.circular_symmetry
+_ma_design_symmetry.rotation_per_n_subunits
+_ma_design_symmetry.rise_per_n_subunits
+_ma_design_symmetry.n_subunits_divisor
+_ma_design_symmetry.dyad_axis
+_ma_design_symmetry.number_of_operations
+1 1 1 H 1 90 2 1 no 4
+#
+loop_
+_pdbx_helical_symmetry.entry_id
+_pdbx_helical_symmetry.circular_symmetry
+_pdbx_helical_symmetry.rotation_per_n_subunits
+_pdbx_helical_symmetry.rise_per_n_subunits
+_pdbx_helical_symmetry.n_subunits_divisor
+_pdbx_helical_symmetry.dyad_axis
+_pdbx_helical_symmetry.number_of_operations
+helix 1 90 2 1 no 4
+#
+loop_
+_pdbx_struct_assembly.id
+_pdbx_struct_assembly.details
+_pdbx_struct_assembly.oligomeric_count
+_pdbx_struct_assembly.method_details
+_pdbx_struct_assembly.oligomeric_details
+1 'representative helical assembly' 4 . tetrameric
+#
+loop_
+_pdbx_struct_assembly_gen.assembly_id
+_pdbx_struct_assembly_gen.oper_expression
+_pdbx_struct_assembly_gen.asym_id_list
+1 '(1-4)' A
+#
+loop_
+_pdbx_struct_oper_list.id
+_pdbx_struct_oper_list.type
+_pdbx_struct_oper_list.matrix[1][1]
+_pdbx_struct_oper_list.matrix[1][2]
+_pdbx_struct_oper_list.matrix[1][3]
+_pdbx_struct_oper_list.matrix[2][1]
+_pdbx_struct_oper_list.matrix[2][2]
+_pdbx_struct_oper_list.matrix[2][3]
+_pdbx_struct_oper_list.matrix[3][1]
+_pdbx_struct_oper_list.matrix[3][2]
+_pdbx_struct_oper_list.matrix[3][3]
+_pdbx_struct_oper_list.vector[1]
+_pdbx_struct_oper_list.vector[2]
+_pdbx_struct_oper_list.vector[3]
+1 'identity operation' 1.0 -0.0 0 0.0 1.0 0 0 0 1 0 0 0
+2 'helical symmetry operation' 0.0 -1.0 0 1.0 0.0 0 0 0 1 0 0 2
+3 'helical symmetry operation' -1.0 -0.0 0 0.0 -1.0 0 0 0 1 0 0 4
+4 'helical symmetry operation' -0.0 1.0 0 -1.0 -0.0 0 0 0 1 0 0 6
+#
+loop_
+_ma_design_symmetry_member.ordinal_id
+_ma_design_symmetry_member.condition_id
+_ma_design_symmetry_member.model_id
+_ma_design_symmetry_member.feature_id
+_ma_design_symmetry_member.source_feature_id
+_ma_design_symmetry_member.copy_id
+_ma_design_symmetry_member.oper_id
+_ma_design_symmetry_member.role
+1 1 1 1 1 0 1 modeled
+#

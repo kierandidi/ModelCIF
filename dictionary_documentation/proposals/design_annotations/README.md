@@ -1,48 +1,54 @@
-# Design Conditioning, Range Features, and Structural Annotations (v2 ER Proposal)
+# Design conditions and adherence in ModelCIF
 
-**Status:** Draft extension component for ModelCIF Working Group review (released `mmcif_ma.dic` v1.4.9 is unchanged).  
-**Supersedes:** `#37` (v1 per-atom column layout), incorporating feedback from the ModelCIF Working Group and biomolecular design community.
+Working Group draft against ModelCIF 1.4.9. The component adds nine optional categories. The two local generators include it for review. The release dictionaries, model types and `_atom_site` definitions are unchanged.
 
-## Key Design Changes from v1
+A condition records what was requested. A [ModelCIF feature](https://mmcif.wwpdb.org/dictionaries/mmcif_ma.dic/Categories/ma_feature_list.html) identifies the selection. A QA value records what a particular model achieved. For example, the same two atom features can define a 4–6 Å restraint and two model-specific measurements of its violation.
 
-1. **Zero new columns on `_atom_site`:** All conditioning and dataset annotations live in normalized relational categories linked via explicit primary keys (PKs) and foreign keys (FKs) to existing PDBx/ModelCIF parent keys.
-2. **Range-based feature selectors extending `ma_feature_list`:** `ma_poly_residue_range_feature` (`seq_id_begin`/`seq_id_end` + optional `atom_name_filter`, linked to `_struct_asym.id` and `_entity_poly_seq.num`) and `ma_atom_range_feature` (`atom_id_begin`/`atom_id_end`) compress chain-, domain-, motif-, and framework-level annotations by 10×–100×.
-3. **Normalized metadata + sparse value tables:** `ma_ann_def` separates generative instructions (`role = 'condition'`) from observed/precomputed dataset properties (`role = 'annotation'`) and defines body order, granularity, value type, symmetry, and sparse default semantics. Values live in `ma_ann_system` (0-body), `ma_ann_feature` (1-body feature/range values, with optional `template_id` for zero-copy template pinning), `ma_ann_atom_coord` (sparse native-float 3D targets + rigid-body `frame_group_id`), `ma_ann_atom_scalar` (dense heterogeneous per-atom scalars), `ma_ann_feature_pair` / `ma_ann_atom_pair` (2-body), and optional `ma_ann_metric_link` (joining `ma_qa_metric.id` to `ma_ann_def.id`).
-4. **Full reuse of ModelCIF v1.4.9:** Confidence metrics live in `ma_qa_metric*` (never overloading `_atom_site.B_iso_or_equiv`), input-to-output contig/motif numbering offsets use `ma_template_poly_segment` + `ma_target_template_poly_mapping` + `ma_target_ref_db_details`, heavy PAE matrices link via `ma_entry_associated_files` (with optional `checksum` / `checksum_algorithm`), and all null/missing tokens follow PDBx DDL2 (`?`/`.`, `UNK`, `YES`/`NO` — zero `nan` or `<M>`).
+## Represent a request
 
-## Conceptual Entity-Relationship Summary
+| Question | Category and rule |
+| --- | --- |
+| Which components? | Define a feature once in `_ma_feature_list`. Use `_ma_atom_feature` for existing sites, `_ma_poly_residue_feature` for individual residues and `_ma_entity_instance_feature` for chains. Multiple rows for a feature form a union. |
+| What if the selection spans a segment or has no coordinates? | The proposed `_ma_poly_residue_range_feature` uses inclusive label sequence positions in one entity instance. The proposed `_ma_poly_atom_feature` identifies a polymer atom by entity, asym, sequence, component and atom name, including across models. |
+| What was requested? | `_ma_design_condition` identifies the property, optional enforcement and model scope. Link exactly one of `data_id` for a non-restraint or `restraint_id` for a spatial or pair request. The latter resolves through `_ma_restraints` to `_ma_data`. Omit model scope for a shared request. |
+| Which value applies? | `_ma_design_feature_condition` links a feature to an identity, probability, class, group, segment length interval or existing target–template mapping. `_ma_design_position_restraint` holds an absolute point, a point in a movable frame or a centroid. |
+| Which two features? | `_ma_design_pair_restraint` names two endpoints. Supply a target distance or inclusive bounds in Å, or a state for an interaction. For sets specify ANY or ALL over candidate pairs. Store symmetric pairs once and preserve donor-to-acceptor order for directed requests. |
+| Which assembly? | `_ma_design_symmetry` selects the repeating unit and requested geometry. Optional `_ma_design_symmetry_member` rows map each explicit chain feature to its source, copy, operator and model, or identify a component retained once. |
+| Was it satisfied? | `_ma_design_metric_link` associates a `_ma_qa_metric` definition with a condition as adherence, violation or coverage. Values remain in the applicable ModelCIF QA tables. |
 
-| Entity (`mmcif_ma-design-annotations.dic`) | Primary Key | Foreign Keys | Purpose |
-| :--- | :--- | :--- | :--- |
-| `ma_poly_residue_range_feature` | `ordinal_id` | `feature_id` → `ma_feature_list.feature_id`, `label_asym_id` → `struct_asym.id`, `seq_id_begin/end` → `entity_poly_seq.num` | Inclusive polymer residue range selection (+ optional `atom_name_filter`); works in sequence-only entries |
-| `ma_atom_range_feature` | `ordinal_id` | `feature_id` → `ma_feature_list.feature_id`, `atom_id_begin/end` → `atom_site.id` | Contiguous `_atom_site.id` span selection |
-| `ma_ann_def` | `id` | `software_group_id` → `ma_software_group.group_id`, `data_id` → `ma_data.id` | Metadata catalog for conditions and observed annotations |
-| `ma_ann_system` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id` | 0-body system-wide values (e.g., global symmetry) |
-| `ma_ann_feature` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id`, `feature_id` → `ma_feature_list.feature_id`, `template_id` → `ma_template_details.template_id` | Sparse 1-body scalar, enum, sequence, interval (`expandable_segment`), and template-pinning values |
-| `ma_ann_atom_coord` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id`, `atom_site_id` → `atom_site.id` | Sparse native-float `(x, y, z)` targets with optional rigid-body `frame_group_id` |
-| `ma_ann_atom_scalar` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id`, `atom_site_id` → `atom_site.id` | Direct per-atom scalars for heterogeneous dense atomic properties (e.g., per-atom SASA) |
-| `ma_ann_feature_pair` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id`, `feature_id_1/2` → `ma_feature_list.feature_id` | Sparse 2-body feature-pair conditions/annotations |
-| `ma_ann_atom_pair` | `ordinal_id` | `def_id` → `ma_ann_def.id`, `model_id` → `ma_model_list.ordinal_id`, `atom_site_id_1/2` → `atom_site.id` | Sparse 2-body atom-pair conditions/observations (distances, directed H-bonds) |
-| `ma_ann_metric_link` | `ordinal_id` | `metric_id` → `ma_qa_metric.id`, `def_id` → `ma_ann_def.id` | Optional machine-readable link between QA metrics and the conditions they evaluate |
+The two selection proposals follow the IHM [polymer range](https://mmcif.wwpdb.org/dictionaries/mmcif_ihm_ext.dic/Categories/ihm_poly_residue_feature.html) and [polymer atom](https://mmcif.wwpdb.org/dictionaries/mmcif_ihm_ext.dic/Categories/ihm_poly_atom_feature.html) patterns. They share the existing ModelCIF feature IDs and types. See the [range discussion](https://github.com/ihmwg/ModelCIF/issues/21#issuecomment-2505019560) and [IHM feature-pair distance restraints](https://mmcif.wwpdb.org/dictionaries/mmcif_ihm_ext.dic/Categories/ihm_derived_distance_restraint.html).
 
-## Validated Conformance Profile Examples
+## Interpretation
 
-All four examples validate with zero errors against the assembled `mmcif_ma.dic` using `ihm.dictionary`:
+- Resolve each asym ID through `_struct_asym`. Check every sequence position against the same entity in `_entity_poly_seq`. Split disjoint segments, gaps and chain changes into separate rows. Site IDs are opaque. Preserve source numbering with `_ma_template_poly_segment` and `_ma_target_template_poly_mapping`. A coordinate-source request references that mapping.
+- Omitted conditions impose no request. A probability of zero explicitly excludes an identity. Values lie in [0, 1] and specified probabilities at a position sum to at most one. Use CIF `?` for unknown and `.` for inapplicable. Coordinates require complete finite triples in Å. A positive frame ID groups internal targets that move together. A frame without materialized targets uses a coordinate-group request.
+- Keep observed helices, sheets and connections in `_struct_conf`, `_struct_sheet_range` and `_struct_conn`. Use existing QA tables for confidence and `_ma_entry_associated_files` for external scores or structures. A sequence-only or unplaced input is a companion CIF with targets and optional requests. It has no structural model, model-linked scores or dummy coordinates. A full ModelCIF entry still requires the model and protocol.
+- Point requests use C or D with the order, or T, O or I. Helices use signed rotation in degrees and rise in Å per stated divisor, circular symmetry, dyad flag and finite operation count. Only describe realized symmetry in [PDBx point](https://mmcif.wwpdb.org/dictionaries/mmcif_pdbx_v50.dic/Categories/pdbx_point_symmetry.html) or [helical](https://mmcif.wwpdb.org/dictionaries/mmcif_pdbx_v50.dic/Categories/pdbx_helical_symmetry.html) categories when justified by the model.
+- Retain explicit chains with the identity operation. Apply [assembly generation](https://mmcif.wwpdb.org/dictionaries/mmcif_pdbx_v50.dic/Categories/pdbx_struct_assembly_gen.html) to the reference unit only for missing copies. Given absolute frames F, deposit the relative action `F_i @ inverse(F_reference)`. Operator IDs need not equal copy IDs. Distinguish modeled and generated members of an expanded file. Keep run-specific settings in software parameters.
 
-1. [`profile1_design_spec.cif`](profile1_design_spec.cif) — Minimal unplaced design specification (zero QA metrics required, CIF `?` coordinates, sparse sequence + coordinate conditions).
-2. [`profile2_vhh_cdr_adherence.cif`](profile2_vhh_cdr_adherence.cif) — VHH CDR redesign with target hotspot, rigid-body `frame_group_id = 1`, expandable segment `[12, 21]`, PDB `5C3T` `+16` template provenance, and linked adherence metrics.
-3. [`profile3_sequence_only_multi_scorer.cif`](profile3_sequence_only_multi_scorer.cif) — Sequence-only / metrics-only triage record (no `_atom_site`, AF3 + Boltz + Rosetta ddG, SHA-256 external PAE `.bcif` links).
-4. [`profile4_dataset_annotations.cif`](profile4_dataset_annotations.cif) — Precomputed ML dataset annotations (`role = annotation`: DSSP secondary-structure ranges, IMGT CDRs, per-atom SASA, observed directed H-bonds).
+## Executable examples
 
-## Local Build & Validation
+| File | What to check |
+| --- | --- |
+| [Unplaced input](profile1_design_spec.cif) | Sequence and atom targets resolve without sites. |
+| [Segment and adherence](profile2_vhh_cdr_adherence.cif) | Source 17–18 maps to 1–2. A range requests a sheet. The two-point rigid fit gives 0 Å RMSD. |
+| [Sequence companion](profile3_sequence_only.cif) | MET has probability 0.8 and LEU is explicitly excluded. Other identities remain unspecified. |
+| [Design and refold](profile4_design_refold.cif) | Distances of 5 and 7 Å yield violations of 0 and 1 Å. |
+| [C3 assembly](profile5_cyclic.cif) | A/B and C/D are explicit. Apply operator 3 to A/B. Keep L once for seven chains. |
+| [Helical assembly](profile6_helical.cif) | Four operations with +90° rotation and +2 Å rise yield z = 0, 2, 4, 6 Å. |
 
-```bash
-cd scripts && ./BuildAll.sh && cd ..
-python3 -c "
-import pathlib, ihm.dictionary
-d = ihm.dictionary.read(open('dist/mmcif_ma.dic'))
-for p in sorted(pathlib.Path('dictionary_documentation/proposals/design_annotations').glob('*.cif')):
-    d.validate(open(p))
-    print('[PASS]', p)
-"
+From the repository root, initialize the pinned submodule and install the dictionary utilities, python-ihm and Gemmi. Build into a temporary directory.
+
+```sh
+git submodule update --init --recursive
+out=$(mktemp -d)
+for name in mmcif_ma mmcif_ma_ext; do
+    build_dict_cli --op build --input_dict_path "$PWD/base/$name-generator-local.dic" \
+        --output_dict_path "$out/$name.dic" --cleanup
+done
+python dictionary_documentation/proposals/design_annotations/validate.py "$out/mmcif_ma.dic"
 ```
+
+The checker validates four full entries against the assembled dictionary. For the two companion files only, it relaxes the presence of `ma_model_list` and `ma_protocol_step` in memory and checks the absence of model data. It also resolves selections, recomputes measurements and expands both assemblies. These are synthetic fixtures for format testing.
+
+Custom transforms, quasi-symmetry, dataset-wide annotation vocabularies and sequence-only scoring are future work. The main review questions are whether the selection additions belong in the shared feature component and whether the companion convention should become a formal input profile.
