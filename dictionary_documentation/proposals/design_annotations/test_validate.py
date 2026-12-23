@@ -661,7 +661,7 @@ def test_negative_split_probability_sum_exceeds_one(
     )
 
 
-def test_negative_unplaced_c3_entity_instance_fails_dictionary(
+def test_positive_unplaced_c3_entity_instance_companion(
     dictionaries, tmp_path: Path
 ) -> None:
     full, companion, _ = dictionaries
@@ -747,12 +747,187 @@ _ma_design_symmetry.circular_symmetry
 #
 """
     path = _write_cif(tmp_path, "unplaced_c3.cif", unplaced_c3)
+    validate_entry(path, full, companion, profile="companion")
+
+
+def test_positive_and_negative_non_poly_atom_feature(
+    dictionaries, tmp_path: Path
+) -> None:
+    full, companion, _ = dictionaries
+    unplaced_ligand = """data_unplaced_ligand
+_entry.id unplaced_ligand
+_struct.entry_id unplaced_ligand
+_struct.title 'Unplaced polymer and non-polymer ligand restraint'
+_struct.pdbx_structure_determination_methodology computational
+#
+loop_
+_chem_comp.id
+_chem_comp.type
+SER 'L-peptide linking'
+ATP non-polymer
+#
+loop_
+_chem_comp_atom.comp_id
+_chem_comp_atom.atom_id
+_chem_comp_atom.type_symbol
+ATP PG P
+ATP O1G O
+#
+loop_
+_entity.id
+_entity.type
+_entity.src_method
+1 polymer syn
+2 non-polymer syn
+#
+loop_
+_entity_poly.entity_id
+_entity_poly.type
+_entity_poly.pdbx_seq_one_letter_code_can
+1 'polypeptide(L)' S
+#
+loop_
+_entity_poly_seq.entity_id
+_entity_poly_seq.num
+_entity_poly_seq.mon_id
+1 1 SER
+#
+loop_
+_pdbx_entity_nonpoly.entity_id
+_pdbx_entity_nonpoly.name
+_pdbx_entity_nonpoly.comp_id
+_pdbx_entity_nonpoly.ma_model_mode
+2 'ADENOSINE-5-TRIPHOSPHATE' ATP explicit
+#
+loop_
+_struct_asym.id
+_struct_asym.entity_id
+A 1
+B 2
+#
+loop_
+_ma_data.id
+_ma_data.name
+_ma_data.content_type
+1 'Target complex' target
+2 'Protein-ligand distance' 'spatial restraints'
+#
+loop_
+_ma_target_entity.entity_id
+_ma_target_entity.data_id
+_ma_target_entity.origin
+1 1 designed
+2 1 'reference database'
+#
+loop_
+_ma_target_entity_instance.asym_id
+_ma_target_entity_instance.entity_id
+A 1
+B 2
+#
+loop_
+_ma_restraints.restraint_id
+_ma_restraints.data_id
+_ma_restraints.name
+_ma_restraints.restraint_type
+_ma_restraints.details
+1 2 'SER OG to ATP PG' 'distance restraint' 'Catalytic distance'
+#
+loop_
+_ma_feature_list.feature_id
+_ma_feature_list.feature_type
+_ma_feature_list.entity_type
+_ma_feature_list.details
+1 atom polymer 'SER OG'
+2 atom non-polymer 'ATP PG'
+#
+loop_
+_ma_poly_atom_feature.ordinal_id
+_ma_poly_atom_feature.feature_id
+_ma_poly_atom_feature.entity_id
+_ma_poly_atom_feature.asym_id
+_ma_poly_atom_feature.seq_id
+_ma_poly_atom_feature.comp_id
+_ma_poly_atom_feature.atom_id
+1 1 1 A 1 SER OG
+#
+loop_
+_ma_non_poly_atom_feature.ordinal_id
+_ma_non_poly_atom_feature.feature_id
+_ma_non_poly_atom_feature.entity_id
+_ma_non_poly_atom_feature.asym_id
+_ma_non_poly_atom_feature.comp_id
+_ma_non_poly_atom_feature.atom_id
+1 2 2 B ATP PG
+#
+loop_
+_ma_design_condition.id
+_ma_design_condition.type
+_ma_design_condition.data_id
+_ma_design_condition.restraint_id
+_ma_design_condition.enforcement
+1 distance . 1 hard
+#
+loop_
+_ma_design_pair_restraint.ordinal_id
+_ma_design_pair_restraint.condition_id
+_ma_design_pair_restraint.feature_id_1
+_ma_design_pair_restraint.feature_id_2
+_ma_design_pair_restraint.lower_limit
+_ma_design_pair_restraint.upper_limit
+1 1 1 2 2.5 3.5
+#
+"""
+    valid_path = _write_cif(tmp_path, "unplaced_ligand.cif", unplaced_ligand)
+    validate_entry(valid_path, full, companion, profile="companion")
+
+    # Bad atom name not in _chem_comp_atom for ATP.
+    bad_atom = unplaced_ligand.replace("1 2 2 B ATP PG", "1 2 2 B ATP NOPE")
+    bad_atom_path = _write_cif(tmp_path, "bad_ligand_atom.cif", bad_atom)
     _expect_raises(
-        ihm.dictionary.ValidatorError,
+        (ihm.dictionary.ValidatorError, ValidationError),
         validate_entry,
-        path,
+        bad_atom_path,
         full,
         companion,
+        profile="companion",
+    )
+
+    # Polymer entity passed to ma_non_poly_atom_feature must fail.
+    bad_entity = unplaced_ligand.replace("1 2 2 B ATP PG", "1 2 1 A ATP PG")
+    bad_entity_path = _write_cif(tmp_path, "bad_ligand_entity.cif", bad_entity)
+    _expect_raises(
+        (ihm.dictionary.ValidatorError, ValidationError),
+        validate_entry,
+        bad_entity_path,
+        full,
+        companion,
+        profile="companion",
+    )
+
+    # Wrong entity_id for asym B must fail.
+    bad_asym = unplaced_ligand.replace(
+        "2 'ADENOSINE-5-TRIPHOSPHATE' ATP explicit\n",
+        "2 'ADENOSINE-5-TRIPHOSPHATE' ATP explicit\n3 'MAGNESIUM ION' MG explicit\n",
+    ).replace(
+        "2 non-polymer syn\n",
+        "2 non-polymer syn\n3 non-polymer syn\n",
+    ).replace(
+        "ATP non-polymer\n",
+        "ATP non-polymer\nMG non-polymer\n",
+    ).replace(
+        "1 2 2 B ATP PG",
+        "1 2 3 B MG PG",
+    )
+    bad_asym_path = _write_cif(tmp_path, "bad_ligand_asym.cif", bad_asym)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        bad_asym_path,
+        full,
+        companion,
+        profile="companion",
+        match="belongs to entity '2'",
     )
 
 
@@ -872,6 +1047,10 @@ _ALL_TESTS = [
     test_positive_t_symmetry_without_circular_symmetry,
     test_positive_symmetry_member_omitted_model_id,
     test_positive_ma_poly_residue_feature,
+    test_positive_multiblock_entry,
+    test_positive_atom_level_atomize_condition,
+    test_positive_unplaced_c3_entity_instance_companion,
+    test_positive_and_negative_non_poly_atom_feature,
     test_negative_duplicate_metric_link_tuple,
     test_negative_helical_zero_divisor,
     test_negative_coordinate_restraint_on_residue_feature,
@@ -879,7 +1058,6 @@ _ALL_TESTS = [
     test_negative_coordinate_source_outside_template_mapping,
     test_negative_symmetry_inconsistent_copy_id_and_bad_source,
     test_negative_split_probability_sum_exceeds_one,
-    test_negative_unplaced_c3_entity_instance_fails_dictionary,
     test_negative_fixture_expectations_missing_refold_and_helical_sign,
     test_negative_d2_with_only_two_ops_and_negative_seq_num,
 ]

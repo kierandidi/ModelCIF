@@ -395,7 +395,8 @@ def validate_entry(
             In ``"auto"`` mode, an entry is treated as a companion input iff both
             ``atom_site`` and ``ma_model_list`` are absent.
         ccd_atoms: Optional mapping from chemical component ID to valid atom IDs
-            used to verify ``_ma_poly_atom_feature.(comp_id, atom_id)``.
+            used to verify ``_ma_poly_atom_feature.(comp_id, atom_id)`` and
+            ``_ma_non_poly_atom_feature.(comp_id, atom_id)``.
 
     Returns:
         The parsed ``gemmi.cif.Block`` for downstream inspection.
@@ -483,8 +484,17 @@ def _validate_block_semantics(
                     )
                 seen_ord.add(oid)
 
-    # Chains and polymer sequence validation (_entity_poly_seq.num >= 1).
+    # Chains, entity types, non-polymer components, and polymer sequence (_entity_poly_seq.num >= 1).
     chains = {r["id"]: r["entity_id"] for r in _rows(tables, "struct_asym")}
+    entity_types = {
+        str(r["id"]): str(r["type"])
+        for r in _rows(tables, "entity")
+        if _present(r.get("id")) and _present(r.get("type"))
+    }
+    nonpoly_comps: dict[str, str] = {}
+    for row in _rows(tables, "pdbx_entity_nonpoly"):
+        if _present(row.get("entity_id")) and _present(row.get("comp_id")):
+            nonpoly_comps[str(row["entity_id"])] = str(row["comp_id"])
     residues: set[tuple[str, int, str]] = set()
     entity_seq_nums: dict[str, set[int]] = {}
     for row in _rows(tables, "entity_poly_seq"):
@@ -644,13 +654,56 @@ def _validate_block_semantics(
             f"ma_poly_atom_feature (feature_id={fid}, asym_id={asym_id}, seq_id={seq_id})",
         )
 
-    # 4. _ma_atom_feature
+    # 4. _ma_non_poly_atom_feature
+    for row in _rows(tables, "ma_non_poly_atom_feature"):
+        fid = str(row["feature_id"])
+        seen_features.add(fid)
+        _require_feature_kind(fid, "atom", "ma_non_poly_atom_feature")
+        asym_id = row["asym_id"]
+        if asym_id not in chains:
+            raise ValidationError(
+                f"ma_non_poly_atom_feature (feature_id={fid}): unknown asym_id {asym_id!r}"
+            )
+        eid = chains[asym_id]
+        if eid != row["entity_id"]:
+            raise ValidationError(
+                f"ma_non_poly_atom_feature (feature_id={fid}): asym_id {asym_id!r} "
+                f"belongs to entity {eid!r}, got entity_id {row['entity_id']!r}"
+            )
+        etype = entity_types.get(str(eid))
+        if etype == "polymer":
+            raise ValidationError(
+                f"ma_non_poly_atom_feature (feature_id={fid}): entity {eid!r} is a polymer "
+                "(use ma_poly_atom_feature instead)"
+            )
+        comp_id = row["comp_id"]
+        expected_comp = nonpoly_comps.get(str(eid))
+        if expected_comp is None:
+            raise ValidationError(
+                f"ma_non_poly_atom_feature (feature_id={fid}): entity {eid!r} not found "
+                "in pdbx_entity_nonpoly"
+            )
+        if expected_comp != comp_id:
+            raise ValidationError(
+                f"ma_non_poly_atom_feature (feature_id={fid}): entity {eid!r} maps to "
+                f"comp_id {expected_comp!r} in pdbx_entity_nonpoly, got {comp_id!r}"
+            )
+        atom_id = row["atom_id"]
+        _validate_atom_identity(
+            comp_id,
+            atom_id,
+            block_chem_comp_atoms,
+            ccd_atoms,
+            f"ma_non_poly_atom_feature (feature_id={fid}, asym_id={asym_id}, comp_id={comp_id})",
+        )
+
+    # 5. _ma_atom_feature
     for row in _rows(tables, "ma_atom_feature"):
         fid = str(row["feature_id"])
         seen_features.add(fid)
         _require_feature_kind(fid, "atom", "ma_atom_feature")
 
-    # 5. _ma_entity_instance_feature
+    # 6. _ma_entity_instance_feature
     for row in _rows(tables, "ma_entity_instance_feature"):
         fid = str(row["feature_id"])
         seen_features.add(fid)

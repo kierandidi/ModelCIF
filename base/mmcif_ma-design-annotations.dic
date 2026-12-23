@@ -218,6 +218,106 @@ save__ma_poly_atom_feature.atom_id
     _item_linked.parent_name    '_chem_comp_atom.atom_id'
 save_
 
+save_ma_non_poly_atom_feature
+    _category.description
+; Select non-polymer atoms by chemical identity for an atom feature independent
+  of any model. Resolve against the specified non-polymer entity, instance and
+  component. For a specific coordinate record, including an alternate location,
+  use MA_ATOM_FEATURE.
+;
+    _category.id                  ma_non_poly_atom_feature
+    _category.mandatory_code      no
+    _category_key.name            '_ma_non_poly_atom_feature.ordinal_id'
+    loop_
+    _category_group.id
+      inclusive_group
+      ma_group
+    _category_examples.detail     'Select a named atom in non-polymer ligand chain B'
+    _category_examples.case
+;
+    loop_
+    _ma_non_poly_atom_feature.ordinal_id
+    _ma_non_poly_atom_feature.feature_id
+    _ma_non_poly_atom_feature.entity_id
+    _ma_non_poly_atom_feature.asym_id
+    _ma_non_poly_atom_feature.comp_id
+    _ma_non_poly_atom_feature.atom_id
+      1 4 2 B ATP PG
+;
+    _pdbx_category_context.type         CONTRIBUTED
+    _pdbx_category_context.category_id  ma_non_poly_atom_feature
+save_
+
+save__ma_non_poly_atom_feature.ordinal_id
+    _item_description.description
+; Unique identifier for this row.
+;
+    _item.name                  '_ma_non_poly_atom_feature.ordinal_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             int
+save_
+
+save__ma_non_poly_atom_feature.feature_id
+    _item_description.description
+; The selected feature.
+;
+    _item.name                  '_ma_non_poly_atom_feature.feature_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             int
+    _item_linked.child_name     '_ma_non_poly_atom_feature.feature_id'
+    _item_linked.parent_name    '_ma_feature_list.feature_id'
+save_
+
+save__ma_non_poly_atom_feature.entity_id
+    _item_description.description
+; Non-polymer entity of the selected instance.
+;
+    _item.name                  '_ma_non_poly_atom_feature.entity_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             code
+    _item_linked.child_name     '_ma_non_poly_atom_feature.entity_id'
+    _item_linked.parent_name    '_pdbx_entity_nonpoly.entity_id'
+save_
+
+save__ma_non_poly_atom_feature.asym_id
+    _item_description.description
+; Instance of the indicated non-polymer entity.
+;
+    _item.name                  '_ma_non_poly_atom_feature.asym_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             code
+    _item_linked.child_name     '_ma_non_poly_atom_feature.asym_id'
+    _item_linked.parent_name    '_struct_asym.id'
+save_
+
+save__ma_non_poly_atom_feature.comp_id
+    _item_description.description
+; Chemical component of the non-polymer entity.
+;
+    _item.name                  '_ma_non_poly_atom_feature.comp_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             ucode
+    _item_linked.child_name     '_ma_non_poly_atom_feature.comp_id'
+    _item_linked.parent_name    '_pdbx_entity_nonpoly.comp_id'
+save_
+
+save__ma_non_poly_atom_feature.atom_id
+    _item_description.description
+; Chemical atom name within the component.
+;
+    _item.name                  '_ma_non_poly_atom_feature.atom_id'
+    _item.category_id           ma_non_poly_atom_feature
+    _item.mandatory_code        yes
+    _item_type.code             atcode
+    _item_linked.child_name     '_ma_non_poly_atom_feature.atom_id'
+    _item_linked.parent_name    '_chem_comp_atom.atom_id'
+save_
+
 save_ma_design_condition
     _category.description
 ; Requested properties of a design. Each definition groups applications of the
