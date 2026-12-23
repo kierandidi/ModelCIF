@@ -175,14 +175,3 @@ _pdbx_struct_oper_list.vector[3]
 3 'helical symmetry operation' -1.0 -0.0 0 0.0 -1.0 0 0 0 1 0 0 4
 4 'helical symmetry operation' -0.0 1.0 0 -1.0 -0.0 0 0 0 1 0 0 6
 #
-loop_
-_ma_design_symmetry_member.ordinal_id
-_ma_design_symmetry_member.condition_id
-_ma_design_symmetry_member.model_id
-_ma_design_symmetry_member.feature_id
-_ma_design_symmetry_member.source_feature_id
-_ma_design_symmetry_member.copy_id
-_ma_design_symmetry_member.oper_id
-_ma_design_symmetry_member.role
-1 1 1 1 1 0 1 modeled
-#

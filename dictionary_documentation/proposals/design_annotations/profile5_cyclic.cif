@@ -114,24 +114,14 @@ _ma_feature_list.feature_id
 _ma_feature_list.feature_type
 _ma_feature_list.entity_type
 _ma_feature_list.details
-1 'entity instance' polymer 'A'
-2 'entity instance' polymer 'B'
-3 'entity instance' polymer 'C'
-4 'entity instance' polymer 'D'
-5 'entity instance' polymer 'L'
-6 'entity instance' polymer 'Reference unit'
+1 'entity instance' polymer 'Reference unit'
 #
 loop_
 _ma_entity_instance_feature.ordinal_id
 _ma_entity_instance_feature.feature_id
 _ma_entity_instance_feature.label_asym_id
 1 1 A
-2 2 B
-3 3 C
-4 4 D
-5 5 L
-6 6 A
-7 6 B
+2 1 B
 #
 loop_
 _ma_design_condition.id
@@ -147,7 +137,7 @@ _ma_design_symmetry.condition_id
 _ma_design_symmetry.feature_id
 _ma_design_symmetry.symbol
 _ma_design_symmetry.circular_symmetry
-1 1 6 C 3
+1 1 1 C 3
 #
 loop_
 _pdbx_point_symmetry.entry_id
@@ -188,19 +178,4 @@ _pdbx_struct_oper_list.vector[3]
 1 'identity operation' 1.0 -0.0 0 0.0 1.0 0 0 0 1 0 0 0
 2 'point symmetry operation' -0.5 -0.866025404 0 0.866025404 -0.5 0 0 0 1 0 0 0
 3 'point symmetry operation' -0.5 0.866025404 0 -0.866025404 -0.5 0 0 0 1 0 0 0
-#
-loop_
-_ma_design_symmetry_member.ordinal_id
-_ma_design_symmetry_member.condition_id
-_ma_design_symmetry_member.model_id
-_ma_design_symmetry_member.feature_id
-_ma_design_symmetry_member.source_feature_id
-_ma_design_symmetry_member.copy_id
-_ma_design_symmetry_member.oper_id
-_ma_design_symmetry_member.role
-1 1 1 1 1 0 1 modeled
-2 1 1 2 2 0 1 modeled
-3 1 1 3 1 1 2 modeled
-4 1 1 4 2 1 2 modeled
-5 1 1 5 . . . single
 #

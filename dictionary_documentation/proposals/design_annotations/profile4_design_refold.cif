@@ -147,8 +147,8 @@ _ma_design_pair_restraint.ordinal_id
 _ma_design_pair_restraint.condition_id
 _ma_design_pair_restraint.feature_id_1
 _ma_design_pair_restraint.feature_id_2
-_ma_design_pair_restraint.lower_limit
-_ma_design_pair_restraint.upper_limit
+_ma_design_pair_restraint.distance_lower_limit
+_ma_design_pair_restraint.distance_upper_limit
 1 1 1 2 4 6
 #
 loop_

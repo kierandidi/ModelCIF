@@ -422,41 +422,85 @@ def test_positive_t_symmetry_without_circular_symmetry(
     validate_entry(path, full, companion)
 
 
-def test_positive_symmetry_member_omitted_model_id(
+def test_positive_and_negative_other_condition_type(
     dictionaries, tmp_path: Path
 ) -> None:
     full, companion, _ = dictionaries
-    base = _read_example("profile5_cyclic.cif")
-    old_block = """loop_
-_ma_design_symmetry_member.ordinal_id
-_ma_design_symmetry_member.condition_id
-_ma_design_symmetry_member.model_id
-_ma_design_symmetry_member.feature_id
-_ma_design_symmetry_member.source_feature_id
-_ma_design_symmetry_member.copy_id
-_ma_design_symmetry_member.oper_id
-_ma_design_symmetry_member.role
-1 1 1 1 1 0 1 modeled
-2 1 1 2 2 0 1 modeled
-3 1 1 3 1 1 2 modeled
-4 1 1 4 2 1 2 modeled
-5 1 1 5 . . . single"""
-    new_block = """loop_
-_ma_design_symmetry_member.ordinal_id
-_ma_design_symmetry_member.condition_id
-_ma_design_symmetry_member.feature_id
-_ma_design_symmetry_member.source_feature_id
-_ma_design_symmetry_member.copy_id
-_ma_design_symmetry_member.oper_id
-_ma_design_symmetry_member.role
-1 1 1 1 0 1 modeled
-2 1 2 2 0 1 modeled
-3 1 3 1 1 2 modeled
-4 1 4 2 1 2 modeled
-5 1 5 . . . single"""
-    if old_block not in base:
-        raise AssertionError("Expected symmetry member block not found in profile5")
-    path = _write_cif(tmp_path, "c3_no_model_id.cif", base.replace(old_block, new_block))
+    base = _read_example("profile2_vhh_cdr_adherence.cif")
+    # Append an 'other' condition with type_other_details='atomize' referencing atom feature 5.
+    old_cond = """loop_
+_ma_design_condition.id
+_ma_design_condition.type
+_ma_design_condition.data_id
+_ma_design_condition.restraint_id
+_ma_design_condition.enforcement
+1 coordinate_source 3 . hard
+2 secondary_structure 2 . soft
+3 expandable_segment 2 . hard
+4 internal_coordinate . 1 soft
+5 hotspot 1 . guidance"""
+    new_cond = """loop_
+_ma_design_condition.id
+_ma_design_condition.type
+_ma_design_condition.type_other_details
+_ma_design_condition.data_id
+_ma_design_condition.restraint_id
+_ma_design_condition.enforcement
+1 coordinate_source . 3 . hard
+2 secondary_structure . 2 . soft
+3 expandable_segment . 2 . hard
+4 internal_coordinate . . 1 soft
+5 hotspot . 1 . guidance
+6 other atomize 1 . hard"""
+    if old_cond not in base:
+        raise AssertionError("Expected condition block not found in profile2")
+    with_other = base.replace(old_cond, new_cond).replace(
+        "4 5 6 . YES . .\n",
+        "4 5 6 . YES . .\n5 6 5 . YES . .\n",
+    )
+    path = _write_cif(tmp_path, "other_atomize.cif", with_other)
+    validate_entry(path, full, companion)
+
+    # Missing type_other_details on type='other' must fail.
+    missing_details = with_other.replace(
+        "6 other atomize 1 . hard", "6 other . 1 . hard"
+    )
+    path_missing = _write_cif(tmp_path, "other_missing_details.cif", missing_details)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_missing,
+        full,
+        companion,
+        match="type_other_details is required",
+    )
+
+    # Non-null type_other_details on non-'other' type must fail.
+    extra_details = with_other.replace(
+        "5 hotspot . 1 . guidance", "5 hotspot unexpected_detail 1 . guidance"
+    )
+    path_extra = _write_cif(tmp_path, "non_other_with_details.cif", extra_details)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_extra,
+        full,
+        companion,
+        match="type_other_details is only allowed",
+    )
+
+
+def test_positive_covalent_bond_pair_restraint(dictionaries, tmp_path: Path) -> None:
+    full, companion, _ = dictionaries
+    base = _read_example("profile4_design_refold.cif")
+    # Convert condition 1 from distance to covalent_bond (no distance limits needed).
+    cov = base.replace("1 distance . 1 hard", "1 covalent_bond . 1 hard").replace(
+        "_ma_design_pair_restraint.distance_lower_limit\n"
+        "_ma_design_pair_restraint.distance_upper_limit\n"
+        "1 1 1 2 4 6",
+        "_ma_design_pair_restraint.value\n1 1 1 2 SINGLE",
+    )
+    path = _write_cif(tmp_path, "covalent_bond_pair.cif", cov)
     validate_entry(path, full, companion)
 
 
@@ -492,21 +536,6 @@ def test_positive_multiblock_entry(dictionaries, tmp_path: Path) -> None:
         "_entry.id design_refold", "_entry.id design_refold_frame_1"
     )
     path = _write_cif(tmp_path, "multiblock.cif", block1 + "\n" + block2)
-    validate_entry(path, full, companion)
-
-
-def test_positive_atom_level_atomize_condition(dictionaries, tmp_path: Path) -> None:
-    full, companion, _ = dictionaries
-    base = _read_example("profile2_vhh_cdr_adherence.cif")
-    # Convert condition 1 (existing) or append an atomize condition referencing atom feature 5
-    appended = base.replace(
-        "4 1 sequence_probability\n",
-        "4 1 sequence_probability\n5 1 atomize\n",
-    ).replace(
-        "4 4 3 0.85 .\n",
-        "4 4 3 0.85 .\n5 5 5 . YES\n",
-    )
-    path = _write_cif(tmp_path, "atomize_atom_feature.cif", appended)
     validate_entry(path, full, companion)
 
 
@@ -601,40 +630,24 @@ def test_negative_coordinate_source_outside_template_mapping(
     )
 
 
-def test_negative_symmetry_inconsistent_copy_id_and_bad_source(
+def test_negative_partial_cyclic_assembly_missing_copy(
     dictionaries, tmp_path: Path
 ) -> None:
     full, companion, _ = dictionaries
     base = _read_example("profile5_cyclic.cif")
-
-    # 1. Same chain C assigned both copy_id=1 and copy_id=2.
-    inconsistent_copy = base.replace(
-        "5 1 1 5 . . . single\n",
-        "5 1 1 5 . . . single\n6 1 1 3 1 2 3 modeled\n",
-    )
-    path_copy = _write_cif(tmp_path, "inconsistent_copy_id.cif", inconsistent_copy)
+    # Drop the third-copy generation row (`1 '3' A,B`) so only 2 copies exist for C3.
+    target = "1 '3' A,B\n"
+    if target not in base:
+        raise AssertionError(f"Expected {target!r} in profile5_cyclic.cif")
+    missing_copy = base.replace(target, "")
+    path = _write_cif(tmp_path, "c3_missing_copy.cif", missing_copy)
     _expect_raises(
         ValidationError,
         validate_entry,
-        path_copy,
+        path,
         full,
         companion,
-        match="inconsistent copy_id for chain 'C'",
-    )
-
-    # 2. source_feature_id=5 (chain L) is outside reference unit {A, B}.
-    bad_source = base.replace(
-        "3 1 1 3 1 1 2 modeled",
-        "3 1 1 3 5 1 2 modeled",
-    )
-    path_source = _write_cif(tmp_path, "bad_source_feature.cif", bad_source)
-    _expect_raises(
-        ValidationError,
-        validate_entry,
-        path_source,
-        full,
-        companion,
-        match="not a subset of reference repeating unit",
+        match="expected 3 symmetry operations",
     )
 
 
@@ -873,8 +886,8 @@ _ma_design_pair_restraint.ordinal_id
 _ma_design_pair_restraint.condition_id
 _ma_design_pair_restraint.feature_id_1
 _ma_design_pair_restraint.feature_id_2
-_ma_design_pair_restraint.lower_limit
-_ma_design_pair_restraint.upper_limit
+_ma_design_pair_restraint.distance_lower_limit
+_ma_design_pair_restraint.distance_upper_limit
 1 1 1 2 2.5 3.5
 #
 """
@@ -1045,10 +1058,10 @@ _ALL_TESTS = [
     test_profile_detection_independent_of_filename,
     test_positive_d2_symmetry_with_unrelated_operator,
     test_positive_t_symmetry_without_circular_symmetry,
-    test_positive_symmetry_member_omitted_model_id,
+    test_positive_and_negative_other_condition_type,
+    test_positive_covalent_bond_pair_restraint,
     test_positive_ma_poly_residue_feature,
     test_positive_multiblock_entry,
-    test_positive_atom_level_atomize_condition,
     test_positive_unplaced_c3_entity_instance_companion,
     test_positive_and_negative_non_poly_atom_feature,
     test_negative_duplicate_metric_link_tuple,
@@ -1056,7 +1069,7 @@ _ALL_TESTS = [
     test_negative_coordinate_restraint_on_residue_feature,
     test_negative_invalid_chemical_atom_in_poly_atom_feature,
     test_negative_coordinate_source_outside_template_mapping,
-    test_negative_symmetry_inconsistent_copy_id_and_bad_source,
+    test_negative_partial_cyclic_assembly_missing_copy,
     test_negative_split_probability_sum_exceeds_one,
     test_negative_fixture_expectations_missing_refold_and_helical_sign,
     test_negative_d2_with_only_two_ops_and_negative_seq_num,

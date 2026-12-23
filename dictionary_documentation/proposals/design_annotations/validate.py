@@ -28,6 +28,7 @@ class ValidationError(ValueError):
 _RESTRAINT_CONDITION_TYPES: frozenset[str] = frozenset(
     {
         "distance",
+        "covalent_bond",
         "base_pair",
         "hbond_pair",
         "coordinate",
@@ -41,7 +42,7 @@ _POSITION_CONDITION_TYPES: frozenset[str] = frozenset(
 )
 
 _PAIR_CONDITION_TYPES: frozenset[str] = frozenset(
-    {"distance", "base_pair", "hbond_pair"}
+    {"distance", "covalent_bond", "base_pair", "hbond_pair"}
 )
 
 _ALLOWED_FEATURE_TYPES: dict[str, frozenset[str]] = {
@@ -50,19 +51,13 @@ _ALLOWED_FEATURE_TYPES: dict[str, frozenset[str]] = {
     "sequence_allow": frozenset({"residue"}),
     "sequence_disallow": frozenset({"residue"}),
     "sequence_probability": frozenset({"residue"}),
-    "index": frozenset({"residue"}),
     "n_terminus": frozenset({"residue"}),
     "c_terminus": frozenset({"residue"}),
-    "index_group": frozenset({"residue"}),
-    "atomize": frozenset({"atom", "residue"}),
     "secondary_structure": frozenset({"residue"}),
     "na_secondary_structure": frozenset({"residue"}),
-    "rasa_bin": frozenset({"atom", "residue"}),
-    "cath_label": frozenset({"residue"}),
     "expandable_segment": frozenset({"residue"}),
     "coordinate_source": frozenset({"residue"}),
-    # Atom- or residue-level interaction and frame conditions
-    "coordinate_group": frozenset({"atom", "residue"}),
+    # Atom- or residue-level interaction conditions
     "hotspot": frozenset({"atom", "residue"}),
     "hbond_role": frozenset({"atom", "residue"}),
     "pi_stacking": frozenset({"atom", "residue"}),
@@ -76,10 +71,13 @@ _ALLOWED_FEATURE_TYPES: dict[str, frozenset[str]] = {
     "centroid": frozenset({"atom", "residue", "entity instance"}),
     # Pair restraints
     "distance": frozenset({"atom", "residue", "entity instance"}),
+    "covalent_bond": frozenset({"atom", "residue"}),
     "hbond_pair": frozenset({"atom", "residue"}),
     "base_pair": frozenset({"residue"}),
     # Symmetry
     "symmetry": frozenset({"entity instance"}),
+    # Extensible custom conditions
+    "other": frozenset({"atom", "residue", "entity instance"}),
 }
 
 _AA_BACKBONE: frozenset[str] = frozenset({"N", "CA", "C", "O", "OXT"})
@@ -724,12 +722,25 @@ def _validate_block_semantics(
     # Design conditions (_ma_design_condition).
     conditions: dict[str, str] = {}
     condition_model: dict[str, str | None] = {}
+    condition_is_restraint: dict[str, bool] = {}
     for row in _rows(tables, "ma_design_condition"):
         cid = str(row["id"])
         if cid in conditions:
             raise ValidationError(f"ma_design_condition: duplicate condition id {cid!r}")
         ctype = row["type"]
         conditions[cid] = ctype
+        has_other_details = _present(row.get("type_other_details"))
+        if ctype == "other":
+            if not has_other_details:
+                raise ValidationError(
+                    f"ma_design_condition (condition_id={cid}, type='other'): "
+                    "type_other_details is required when type is 'other'"
+                )
+        elif has_other_details:
+            raise ValidationError(
+                f"ma_design_condition (condition_id={cid}, type={ctype!r}): "
+                "type_other_details is only allowed when type is 'other'"
+            )
         has_data = _present(row.get("data_id"))
         has_restraint = _present(row.get("restraint_id"))
         if has_data == has_restraint:
@@ -737,13 +748,15 @@ def _validate_block_semantics(
                 f"ma_design_condition (condition_id={cid}, type={ctype!r}): "
                 "must set exactly one of data_id or restraint_id"
             )
-        expects_restraint = ctype in _RESTRAINT_CONDITION_TYPES
-        if has_restraint != expects_restraint:
-            expected_col = "restraint_id" if expects_restraint else "data_id"
-            raise ValidationError(
-                f"ma_design_condition (condition_id={cid}, type={ctype!r}): "
-                f"expected {expected_col} for condition type {ctype!r}"
-            )
+        if ctype != "other":
+            expects_restraint = ctype in _RESTRAINT_CONDITION_TYPES
+            if has_restraint != expects_restraint:
+                expected_col = "restraint_id" if expects_restraint else "data_id"
+                raise ValidationError(
+                    f"ma_design_condition (condition_id={cid}, type={ctype!r}): "
+                    f"expected {expected_col} for condition type {ctype!r}"
+                )
+        condition_is_restraint[cid] = has_restraint
         raw_model = row.get("model_id")
         condition_model[cid] = str(raw_model) if _present(raw_model) else None
 
@@ -771,7 +784,9 @@ def _validate_block_semantics(
         context = (
             f"ma_design_position_restraint (condition_id={cid}, feature_id={fid})"
         )
-        if ctype not in _POSITION_CONDITION_TYPES:
+        if ctype not in _POSITION_CONDITION_TYPES and not (
+            ctype == "other" and condition_is_restraint[cid]
+        ):
             raise ValidationError(
                 f"{context}: condition type {ctype!r} is not a position restraint"
             )
@@ -791,10 +806,19 @@ def _validate_block_semantics(
                     f"{context}: frame_group_id must be >= 1, got {frame_gid}"
                 )
         elif has_frame:
-            raise ValidationError(
-                f"{context}: frame_group_id is only allowed for internal_coordinate, "
-                f"got {row.get('frame_group_id')!r}"
-            )
+            if ctype == "other":
+                frame_gid = _parse_int(
+                    row.get("frame_group_id"), f"{context}.frame_group_id"
+                )
+                if frame_gid < 1:
+                    raise ValidationError(
+                        f"{context}: frame_group_id must be >= 1, got {frame_gid}"
+                    )
+            else:
+                raise ValidationError(
+                    f"{context}: frame_group_id is only allowed for internal_coordinate, "
+                    f"got {row.get('frame_group_id')!r}"
+                )
 
     # Template mappings for coordinate_source checks.
     template_mappings: dict[str, tuple[str, int, int]] = {}
@@ -834,6 +858,7 @@ def _validate_block_semantics(
             ctype in _POSITION_CONDITION_TYPES
             or ctype in _PAIR_CONDITION_TYPES
             or ctype == "symmetry"
+            or (ctype == "other" and condition_is_restraint[cid])
         ):
             raise ValidationError(
                 f"{context}: condition type {ctype!r} does not belong in ma_design_feature_condition"
@@ -964,7 +989,9 @@ def _validate_block_semantics(
             f"ma_design_pair_restraint (condition_id={cid}, type={ctype!r}, "
             f"features=({f1}, {f2}))"
         )
-        if ctype not in _PAIR_CONDITION_TYPES:
+        if ctype not in _PAIR_CONDITION_TYPES and not (
+            ctype == "other" and condition_is_restraint[cid]
+        ):
             raise ValidationError(
                 f"{context}: condition type {ctype!r} is not a pair restraint"
             )
@@ -976,20 +1003,24 @@ def _validate_block_semantics(
         _require_allowed_feature(cid, ctype, f2, "ma_design_pair_restraint")
 
         has_target = _present(row.get("target_distance"))
-        has_lower = _present(row.get("lower_limit"))
-        has_upper = _present(row.get("upper_limit"))
+        has_lower = _present(row.get("distance_lower_limit"))
+        has_upper = _present(row.get("distance_upper_limit"))
         target = (
             _parse_float(row.get("target_distance"), f"{context}.target_distance")
             if has_target
             else None
         )
         lower = (
-            _parse_float(row.get("lower_limit"), f"{context}.lower_limit")
+            _parse_float(
+                row.get("distance_lower_limit"), f"{context}.distance_lower_limit"
+            )
             if has_lower
             else None
         )
         upper = (
-            _parse_float(row.get("upper_limit"), f"{context}.upper_limit")
+            _parse_float(
+                row.get("distance_upper_limit"), f"{context}.distance_upper_limit"
+            )
             if has_upper
             else None
         )
@@ -999,20 +1030,20 @@ def _validate_block_semantics(
             )
         if lower is not None and lower < 0.0:
             raise ValidationError(
-                f"{context}: lower_limit must be >= 0, got {lower}"
+                f"{context}: distance_lower_limit must be >= 0, got {lower}"
             )
         if upper is not None and upper < 0.0:
             raise ValidationError(
-                f"{context}: upper_limit must be >= 0, got {upper}"
+                f"{context}: distance_upper_limit must be >= 0, got {upper}"
             )
         if lower is not None and upper is not None and lower > upper:
             raise ValidationError(
-                f"{context}: require lower_limit <= upper_limit, got {lower}..{upper}"
+                f"{context}: require distance_lower_limit <= distance_upper_limit, got {lower}..{upper}"
             )
         if ctype == "distance" and has_target == (has_lower or has_upper):
             raise ValidationError(
                 f"{context}: distance restraint requires either target_distance "
-                "or lower_limit/upper_limit (not both and not neither)"
+                "or distance_lower_limit/distance_upper_limit (not both and not neither)"
             )
 
     # Metric links (_ma_design_metric_link): unique (metric_id, condition_id, relation_type).
@@ -1030,7 +1061,7 @@ def _validate_block_semantics(
             )
         seen_metric_links.add(link_key)
 
-    # Symmetry validation (_ma_design_symmetry & _ma_design_symmetry_member).
+    # Symmetry validation (_ma_design_symmetry & PDBx assembly tables).
     sym_requests: dict[str, tuple[dict, int, set[str]]] = {}
     for row in _rows(tables, "ma_design_symmetry"):
         cid = str(row["condition_id"])
@@ -1078,142 +1109,59 @@ def _validate_block_semantics(
             )
         assembly_gens.setdefault(asm_id, []).append((asyms, ref_op_ids, op_tuples))
 
-    # Validate _ma_design_symmetry_member rows.
-    member_ops_by_cond: dict[str, set[tuple[str, ...]]] = {}
-    seen_member_keys: set[tuple[str, str | None, int, str]] = set()
-    # Map (cid, model_scope, asym_id) -> (role, copy_id | None)
-    chain_assignments: dict[tuple[str, str | None, str], tuple[str, int | None]] = {}
-
-    for row in _rows(tables, "ma_design_symmetry_member"):
-        cid = str(row["condition_id"])
-        fid = str(row["feature_id"])
-        raw_model = row.get("model_id")
-        model_scope: str | None = str(raw_model) if _present(raw_model) else None
-        model_label = model_scope if model_scope is not None else "shared"
-        context = (
-            f"ma_design_symmetry_member (condition_id={cid}, model_id={model_label}, "
-            f"feature_id={fid})"
-        )
-        if cid not in sym_requests:
-            raise ValidationError(
-                f"{context}: condition_id={cid} has no matching ma_design_symmetry row"
-            )
-        _require_allowed_feature(cid, "symmetry", fid, "ma_design_symmetry_member")
-        member_asyms = entity_instance_asyms.get(fid, set())
-        _, _, ref_asyms = sym_requests[cid]
-
-        role = row["role"]
-        if role == "single":
-            for forbidden_field in ("oper_id", "copy_id", "source_feature_id"):
-                if _present(row.get(forbidden_field)):
-                    raise ValidationError(
-                        f"{context}: role='single' must not specify {forbidden_field} "
-                        f"(got {row.get(forbidden_field)!r})"
-                    )
-            for asym_id in sorted(member_asyms):
-                assign_key = (cid, model_scope, asym_id)
-                if assign_key in chain_assignments:
-                    prev_role, prev_copy = chain_assignments[assign_key]
-                    raise ValidationError(
-                        f"{context}: duplicate symmetry membership for chain {asym_id!r} "
-                        f"(previously role={prev_role!r}, copy_id={prev_copy!r})"
-                    )
-                chain_assignments[assign_key] = ("single", None)
-            continue
-
-        # Non-single member must have valid copy_id, source_feature_id, and oper_id.
-        if not _present(row.get("copy_id")):
-            raise ValidationError(
-                f"{context}: role={role!r} requires copy_id"
-            )
-        copy_id = _parse_int(row.get("copy_id"), f"{context}.copy_id")
-        if copy_id < 0:
-            raise ValidationError(
-                f"{context}: copy_id must be >= 0, got {copy_id}"
-            )
-        if not _present(row.get("source_feature_id")):
-            raise ValidationError(
-                f"{context}: role={role!r} requires source_feature_id"
-            )
-        source_fid = str(row["source_feature_id"])
-        _require_allowed_feature(
-            cid, "symmetry", source_fid, "ma_design_symmetry_member.source_feature_id"
-        )
-        source_asyms = entity_instance_asyms.get(source_fid, set())
-        if not source_asyms or not (source_asyms <= ref_asyms):
-            raise ValidationError(
-                f"{context}: source_feature_id={source_fid} chains {sorted(source_asyms)} "
-                f"are not a subset of reference repeating unit chains {sorted(ref_asyms)}"
-            )
-        if not _present(row.get("oper_id")):
-            raise ValidationError(
-                f"{context}: role={role!r} requires oper_id"
-            )
-        oper_id = str(row["oper_id"])
-        if oper_id not in operators:
-            raise ValidationError(
-                f"{context}: oper_id {oper_id!r} not found in pdbx_struct_oper_list"
-            )
-
-        member_key = (cid, model_scope, copy_id, source_fid)
-        if member_key in seen_member_keys:
-            raise ValidationError(
-                f"{context}: duplicate member (model_id={model_label}, "
-                f"copy_id={copy_id}, source_feature_id={source_fid})"
-            )
-        seen_member_keys.add(member_key)
-
-        for asym_id in sorted(member_asyms):
-            assign_key = (cid, model_scope, asym_id)
-            if assign_key in chain_assignments:
-                prev_role, prev_copy = chain_assignments[assign_key]
-                if prev_copy != copy_id:
-                    raise ValidationError(
-                        f"{context}: inconsistent copy_id for chain {asym_id!r}: "
-                        f"previously assigned copy_id={prev_copy!r} (role={prev_role!r}), "
-                        f"got copy_id={copy_id}"
-                    )
-                raise ValidationError(
-                    f"{context}: duplicate symmetry membership for chain {asym_id!r} "
-                    f"(copy_id={copy_id})"
-                )
-            chain_assignments[assign_key] = (role, copy_id)
-
-        member_ops_by_cond.setdefault(cid, set()).add((oper_id,))
-
-    # Also reject cross-scope conflicts where a chain is assigned in both shared and model scope.
-    for (cid, model_scope, asym_id), (role, copy_id) in chain_assignments.items():
-        if model_scope is not None and (cid, None, asym_id) in chain_assignments:
-            shared_role, shared_copy = chain_assignments[(cid, None, asym_id)]
-            raise ValidationError(
-                f"ma_design_symmetry_member (condition_id={cid}, model_id={model_scope}): "
-                f"chain {asym_id!r} conflicts with shared-scope assignment "
-                f"(shared role={shared_role!r}, copy_id={shared_copy!r}; "
-                f"model role={role!r}, copy_id={copy_id!r})"
-            )
-
-    # Check operator count against relevant assembly and member operators.
+    # Check requested symmetry against realized PDBx assembly generation.
     for cid, (request, expected_ops, ref_asyms) in sym_requests.items():
-        member_ops = member_ops_by_cond.get(cid, set())
-        if assembly_gens:
-            matched_counts: list[int] = []
-            for asm_id, gens in assembly_gens.items():
-                asm_ops: set[tuple[str, ...]] = set()
-                for asyms, _, op_tuples in gens:
-                    if asyms & ref_asyms:
-                        asm_ops.update(op_tuples)
-                if asm_ops:
-                    matched_counts.append(len(asm_ops | member_ops))
-            if matched_counts and expected_ops not in matched_counts:
-                raise ValidationError(
-                    f"ma_design_symmetry (condition_id={cid}, symbol={request['symbol']!r}): "
-                    f"expected {expected_ops} symmetry operations, found {matched_counts} "
-                    "across assembly/member operators"
+        if not assembly_gens:
+            continue
+        ref_entity_counts: dict[str, int] = {}
+        for asym_id in ref_asyms:
+            eid = str(chains[asym_id])
+            ref_entity_counts[eid] = ref_entity_counts.get(eid, 0) + 1
+
+        matched_any = False
+        consistent = False
+        observed_summary: list[str] = []
+        for asm_id, gens in assembly_gens.items():
+            asm_ops: set[tuple[str, ...]] = set()
+            asm_asyms: set[str] = set()
+            expanded_entity_counts: dict[str, int] = {}
+            for asyms, _, op_tuples in gens:
+                asm_asyms.update(asyms)
+                if asyms & ref_asyms:
+                    asm_ops.update(op_tuples)
+                n_gen_ops = len(op_tuples)
+                for asym_id in asyms:
+                    eid = str(chains.get(asym_id, ""))
+                    expanded_entity_counts[eid] = (
+                        expanded_entity_counts.get(eid, 0) + n_gen_ops
+                    )
+            if not asm_ops:
+                continue
+            matched_any = True
+            if asm_asyms <= ref_asyms:
+                if len(asm_ops) == expected_ops:
+                    consistent = True
+                else:
+                    observed_summary.append(
+                        f"assembly_id={asm_id}: {len(asm_ops)} ops on reference unit"
+                    )
+            else:
+                has_valid_op_count = 1 <= len(asm_ops) <= expected_ops
+                has_enough_copies = all(
+                    expanded_entity_counts.get(eid, 0) >= expected_ops * rcount
+                    for eid, rcount in ref_entity_counts.items()
                 )
-        elif member_ops and len(member_ops) > expected_ops:
+                if has_valid_op_count and has_enough_copies:
+                    consistent = True
+                else:
+                    observed_summary.append(
+                        f"assembly_id={asm_id}: {len(asm_ops)} ops on reference unit, "
+                        f"expanded entity counts={expanded_entity_counts}"
+                    )
+        if matched_any and not consistent:
             raise ValidationError(
                 f"ma_design_symmetry (condition_id={cid}, symbol={request['symbol']!r}): "
-                f"expected at most {expected_ops} member operations, found {len(member_ops)}"
+                f"expected {expected_ops} symmetry operations, found {'; '.join(observed_summary)}"
             )
 
 
@@ -1312,7 +1260,10 @@ def validate_fixture_expectations(
 
     if name.startswith("profile4_") or block.name == "design_refold":
         pair = _rows(tables, "ma_design_pair_restraint")[0]
-        limits = float(pair["lower_limit"]), float(pair["upper_limit"])
+        limits = (
+            float(pair["distance_lower_limit"]),
+            float(pair["distance_upper_limit"]),
+        )
         sites = {r["feature_id"]: r for r in _rows(tables, "ma_poly_atom_feature")}
         atom_sites = _rows(tables, "atom_site")
         scores = _rows(tables, "ma_qa_metric_feature_pairwise")

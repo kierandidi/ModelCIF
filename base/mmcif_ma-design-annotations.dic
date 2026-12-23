@@ -371,24 +371,19 @@ save__ma_design_condition.type
       'sequence_allow'  'allowed identity'
       'sequence_disallow'  'excluded identity'
       'sequence_probability'  'probability assigned to an identity'
-      'index'  'whether the position is indexed'
       'n_terminus'  'requested N-terminal status'
       'c_terminus'  'requested C-terminal status'
-      'index_group'  'positions with shared relative indexing'
-      'coordinate_group'  'shared internal frame with positions yet to be supplied'
-      'atomize'  'request atomic representation'
       'hotspot'  'requested interaction site'
       'secondary_structure'  'requested helix, sheet or loop'
-      'cath_label'  'CATH hierarchy label'
       'expandable_segment'  'length interval for a variable segment'
       'coordinate_source'  'use a mapped template segment'
       'coordinate'  'absolute atomic target'
       'internal_coordinate'  'atomic target in a shared movable frame'
       'centroid'  'target center of a feature'
       'distance'  'distance between features'
+      'covalent_bond'  'requested covalent bond between features'
       'hbond_pair'  'directed donor to acceptor request'
       'hbond_role'  'donor, acceptor or both'
-      'rasa_bin'  'relative solvent accessibility class'
       'pi_stacking'  'aromatic stacking request'
       'pi_cation'  'role in a cation-pi interaction'
       'salt_bridge'  'ionic contact role'
@@ -397,6 +392,17 @@ save__ma_design_condition.type
       'base_pair'  'nucleic acid base pairing'
       'na_secondary_structure'  'nucleic acid secondary structure state'
       'symmetry'  'point or helical symmetry of selected components'
+      'other'  'other design condition type described in type_other_details'
+save_
+
+save__ma_design_condition.type_other_details
+    _item_description.description
+; Details for other type of design condition. Required when type is 'other'.
+;
+    _item.name                  '_ma_design_condition.type_other_details'
+    _item.category_id           ma_design_condition
+    _item.mandatory_code        no
+    _item_type.code             text
 save_
 
 save__ma_design_condition.data_id
@@ -564,7 +570,8 @@ save_
 
 save__ma_design_feature_condition.group_id
     _item_description.description
-; Group of positions with known relative indexing or a shared coordinate frame.
+; Identifier grouping features that share a common relationship, such as relative
+  indexing or an unplaced coordinate frame.
 ;
     _item.name                  '_ma_design_feature_condition.group_id'
     _item.category_id           ma_design_feature_condition
@@ -729,10 +736,12 @@ save_
 
 save_ma_design_pair_restraint
     _category.description
-; Request relating two distinct features. Store symmetric distances once and
-  preserve donor-first ordering for hydrogen bonds. For distance use a target
-  or one or both inclusive bounds. Specify ANY or ALL for multiple candidate
-  distances between selected atoms. Base pairing uses residue features.
+; Request relating two distinct features. Store symmetric distances and covalent
+  bond requests once and preserve donor-first ordering for hydrogen bonds. For
+  distance use target_distance or one or both inclusive IHM-aligned bounds
+  (distance_lower_limit, distance_upper_limit). Specify ANY or ALL for multiple
+  candidate distances between selected atoms. Base pairing uses residue
+  features.
 ;
     _category.id                  ma_design_pair_restraint
     _category.mandatory_code      no
@@ -749,8 +758,8 @@ save_ma_design_pair_restraint
     _ma_design_pair_restraint.condition_id
     _ma_design_pair_restraint.feature_id_1
     _ma_design_pair_restraint.feature_id_2
-    _ma_design_pair_restraint.lower_limit
-    _ma_design_pair_restraint.upper_limit
+    _ma_design_pair_restraint.distance_lower_limit
+    _ma_design_pair_restraint.distance_upper_limit
       1 3 2 3 4.0 6.0
 ;
     _pdbx_category_context.type         CONTRIBUTED
@@ -819,11 +828,11 @@ save__ma_design_pair_restraint.target_distance
       0 .
 save_
 
-save__ma_design_pair_restraint.lower_limit
+save__ma_design_pair_restraint.distance_lower_limit
     _item_description.description
 ; Lower bound on distance.
 ;
-    _item.name                  '_ma_design_pair_restraint.lower_limit'
+    _item.name                  '_ma_design_pair_restraint.distance_lower_limit'
     _item.category_id           ma_design_pair_restraint
     _item.mandatory_code        no
     _item_type.code             float
@@ -835,11 +844,11 @@ save__ma_design_pair_restraint.lower_limit
       0 .
 save_
 
-save__ma_design_pair_restraint.upper_limit
+save__ma_design_pair_restraint.distance_upper_limit
     _item_description.description
 ; Upper bound on distance.
 ;
-    _item.name                  '_ma_design_pair_restraint.upper_limit'
+    _item.name                  '_ma_design_pair_restraint.distance_upper_limit'
     _item.category_id           ma_design_pair_restraint
     _item.mandatory_code        no
     _item_type.code             float
@@ -1035,141 +1044,6 @@ save__ma_design_symmetry.number_of_operations
     _item_range.maximum
       1 1
       1 .
-save_
-
-save_ma_design_symmetry_member
-    _category.description
-; Optional correspondence for a modeled subset or an expanded assembly. Each
-  member maps a feature to a component of the repeating unit. A single
-  component is kept once outside the repeat. Copy identifiers are local to the
-  condition and independent of chain labels. Assembly generation specifies
-  which operations to apply.
-;
-    _category.id                  ma_design_symmetry_member
-    _category.mandatory_code      no
-    _category_key.name            '_ma_design_symmetry_member.ordinal_id'
-    loop_
-    _category_group.id
-      inclusive_group
-      ma_group
-    _category_examples.detail     'Identify a modeled copy'
-    _category_examples.case
-;
-    loop_
-    _ma_design_symmetry_member.ordinal_id
-    _ma_design_symmetry_member.condition_id
-    _ma_design_symmetry_member.model_id
-    _ma_design_symmetry_member.feature_id
-    _ma_design_symmetry_member.source_feature_id
-    _ma_design_symmetry_member.copy_id
-    _ma_design_symmetry_member.role
-    _ma_design_symmetry_member.oper_id
-      1 4 1 5 5 0 modeled 1
-;
-    _pdbx_category_context.type         CONTRIBUTED
-    _pdbx_category_context.category_id  ma_design_symmetry_member
-save_
-
-save__ma_design_symmetry_member.ordinal_id
-    _item_description.description
-; Unique identifier for this row.
-;
-    _item.name                  '_ma_design_symmetry_member.ordinal_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        yes
-    _item_type.code             int
-save_
-
-save__ma_design_symmetry_member.condition_id
-    _item_description.description
-; The request described by this row.
-;
-    _item.name                  '_ma_design_symmetry_member.condition_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        yes
-    _item_type.code             int
-    _item_linked.child_name     '_ma_design_symmetry_member.condition_id'
-    _item_linked.parent_name    '_ma_design_condition.id'
-save_
-
-save__ma_design_symmetry_member.model_id
-    _item_description.description
-; Model containing this copy, when applicable.
-;
-    _item.name                  '_ma_design_symmetry_member.model_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        no
-    _item_type.code             int
-    _item_linked.child_name     '_ma_design_symmetry_member.model_id'
-    _item_linked.parent_name    '_ma_model_list.ordinal_id'
-save_
-
-save__ma_design_symmetry_member.feature_id
-    _item_description.description
-; The selected feature.
-;
-    _item.name                  '_ma_design_symmetry_member.feature_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        yes
-    _item_type.code             int
-    _item_linked.child_name     '_ma_design_symmetry_member.feature_id'
-    _item_linked.parent_name    '_ma_feature_list.feature_id'
-save_
-
-save__ma_design_symmetry_member.source_feature_id
-    _item_description.description
-; Corresponding component in the reference unit. Omit for components kept once.
-;
-    _item.name                  '_ma_design_symmetry_member.source_feature_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        no
-    _item_type.code             int
-    _item_linked.child_name     '_ma_design_symmetry_member.source_feature_id'
-    _item_linked.parent_name    '_ma_feature_list.feature_id'
-save_
-
-save__ma_design_symmetry_member.copy_id
-    _item_description.description
-; Copy identifier shared across components of one unit. Omit for components kept
-  once.
-;
-    _item.name                  '_ma_design_symmetry_member.copy_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        no
-    _item_type.code             int
-    loop_
-    _item_range.minimum
-    _item_range.maximum
-      0 0
-      0 .
-save_
-
-save__ma_design_symmetry_member.oper_id
-    _item_description.description
-; Corresponding Cartesian operation on the reference unit when available.
-;
-    _item.name                  '_ma_design_symmetry_member.oper_id'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        no
-    _item_type.code             code
-    _item_linked.child_name     '_ma_design_symmetry_member.oper_id'
-    _item_linked.parent_name    '_pdbx_struct_oper_list.id'
-save_
-
-save__ma_design_symmetry_member.role
-    _item_description.description
-; Origin of the selected coordinates.
-;
-    _item.name                  '_ma_design_symmetry_member.role'
-    _item.category_id           ma_design_symmetry_member
-    _item.mandatory_code        yes
-    _item_type.code             code
-    loop_
-    _item_enumeration.value
-    _item_enumeration.detail
-      'modeled'  'explicitly modeled copy'
-      'generated'  'copy generated by applying an operation'
-      'single'  'component included once outside the repeat'
 save_
 
 save_ma_design_metric_link
