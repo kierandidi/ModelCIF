@@ -47,8 +47,19 @@ for name in mmcif_ma mmcif_ma_ext; do
         --output_dict_path "$out/$name.dic" --cleanup
 done
 python dictionary_documentation/proposals/design_annotations/validate.py "$out/mmcif_ma.dic"
+python dictionary_documentation/proposals/design_annotations/test_validate.py "$out/mmcif_ma.dic"
 ```
 
-The checker validates four full entries against the assembled dictionary. For the two companion files only, it relaxes the presence of `ma_model_list` and `ma_protocol_step` in memory and checks the absence of model data. It also resolves selections, recomputes measurements and expands both assemblies. These are synthetic fixtures for format testing.
+Validation is split into two layers in [`validate.py`](validate.py), with positive and negative regression checks in [`test_validate.py`](test_validate.py) (also runnable via `MODELCIF_DICT="$out/mmcif_ma.dic" pytest dictionary_documentation/proposals/design_annotations/test_validate.py` and invariant under `python -O`):
 
-Custom transforms, quasi-symmetry, dataset-wide annotation vocabularies and sequence-only scoring are future work. The main review questions are whether the selection additions belong in the shared feature component and whether the companion convention should become a formal input profile.
+- **Normative dictionary, profile, and semantic checks (`validate_entry`)**: reusable across any design entry. Profile detection checks for the absence of `_atom_site` and `_ma_model_list` (or uses an explicit `profile="full"` or `profile="companion"`). Full entries validate strictly against the assembled `mmcif_ma.dic`, while companion entries relax `ma_model_list` and `ma_protocol_step` in memory and forbid coordinate or model-linked QA/energy tables. Semantic checks enforce DDL2 numeric ranges (`_item_range`), feature resolution across all five selection tables (including `_ma_poly_residue_feature`), chemical atom identity for `_ma_poly_atom_feature`, condition-to-feature type compatibility, template-mapping coverage for `coordinate_source`, cross-condition `sequence_probability` sums per model scope, unique `(metric_id, condition_id, relation_type)` metric links, and point/helical symmetry operator and member consistency.
+- **Worked-example fixture checks (`validate_fixture_expectations`)**: synthetic assertions specific to the six bundled fixtures, including the +16 template offset and 0 Å rigid-fit RMSD in `profile2`, presence and values of both design (0 Å) and refold (1 Å) violations in `profile4`, the 7-chain C3 assembly coordinates in `profile5`, and the +90° / +2 Å 4-operation helical coordinates in `profile6`.
+
+## Open questions for the Working Group
+
+1. **Shared feature additions and naming**: Should `_ma_poly_residue_range_feature` and `_ma_poly_atom_feature` live in the shared ModelCIF feature component? If adopted, should their column names follow ModelCIF's `label_*` convention (as in `_ma_poly_residue_feature`) or IHM's unprefixed names, should composite `_pdbx_item_linked_group` definitions bind `(entity_id, seq_id, comp_id)` and `(comp_id, atom_id)` tuples, and should a non-polymer atom selector be added alongside `_ma_poly_atom_feature`?
+2. **Formal companion input profile**: Should coordinate-free design specifications be formalized as an official ModelCIF companion validation profile that omits `ma_model_list` and `ma_protocol_step` while prohibiting model coordinates and model-linked QA/energy categories?
+3. **Coordinate-free chain selection**: `_ma_entity_instance_feature.label_asym_id` currently references `_atom_site.label_asym_id`, which prevents coordinate-free companion entries from expressing chain-level or symmetry requests without coordinates. Should `_ma_entity_instance_feature.label_asym_id` be re-parented to `_struct_asym.id` or complemented by a `_struct_asym`-backed selector?
+4. **Overlapping `sequence_probability` distributions**: How should multiple overlapping `sequence_probability` conditions targeting the same residue be scoped and combined, especially when shared (`model_id` omitted) and model-specific conditions coexist?
+
+Custom transforms, quasi-symmetry, dataset-wide annotation vocabularies and sequence-only scoring remain future work.
