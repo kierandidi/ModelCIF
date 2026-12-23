@@ -80,7 +80,9 @@ _ALLOWED_FEATURE_TYPES: dict[str, frozenset[str]] = {
     "other": frozenset({"atom", "residue", "entity instance"}),
 }
 
-_AA_BACKBONE: frozenset[str] = frozenset({"N", "CA", "C", "O", "OXT"})
+_AA_BACKBONE: frozenset[str] = frozenset(
+    {"N", "CA", "C", "O", "OXT", "H", "H2", "HXT"}
+)
 _RNA_BACKBONE: frozenset[str] = frozenset(
     {
         "P",
@@ -96,51 +98,287 @@ _RNA_BACKBONE: frozenset[str] = frozenset(
         "C2'",
         "O2'",
         "C1'",
+        "H1'",
+        "H2'",
+        "H3'",
+        "H4'",
+        "H5'",
+        "H5''",
+        "HO2'",
+        "HO3'",
+        "HOP2",
+        "HOP3",
     }
 )
-_DNA_BACKBONE: frozenset[str] = _RNA_BACKBONE - {"O2'"}
+_DNA_BACKBONE: frozenset[str] = (_RNA_BACKBONE - {"O2'", "HO2'"}) | {"H2''"}
 _PURINE_A: frozenset[str] = frozenset(
-    {"N9", "C8", "N7", "C5", "C6", "N6", "N1", "C2", "N3", "C4"}
+    {
+        "N9",
+        "C8",
+        "N7",
+        "C5",
+        "C6",
+        "N6",
+        "N1",
+        "C2",
+        "N3",
+        "C4",
+        "H2",
+        "H61",
+        "H62",
+        "H8",
+    }
 )
 _PURINE_G: frozenset[str] = frozenset(
-    {"N9", "C8", "N7", "C5", "C6", "O6", "N1", "C2", "N2", "N3", "C4"}
+    {
+        "N9",
+        "C8",
+        "N7",
+        "C5",
+        "C6",
+        "O6",
+        "N1",
+        "C2",
+        "N2",
+        "N3",
+        "C4",
+        "H1",
+        "H21",
+        "H22",
+        "H8",
+    }
 )
 _PURINE_I: frozenset[str] = frozenset(
-    {"N9", "C8", "N7", "C5", "C6", "O6", "N1", "C2", "N3", "C4"}
+    {
+        "N9",
+        "C8",
+        "N7",
+        "C5",
+        "C6",
+        "O6",
+        "N1",
+        "C2",
+        "N3",
+        "C4",
+        "H1",
+        "H2",
+        "H8",
+    }
 )
 _PYRIMIDINE_C: frozenset[str] = frozenset(
-    {"N1", "C2", "O2", "N3", "C4", "N4", "C5", "C6"}
+    {
+        "N1",
+        "C2",
+        "O2",
+        "N3",
+        "C4",
+        "N4",
+        "C5",
+        "C6",
+        "H41",
+        "H42",
+        "H5",
+        "H6",
+    }
 )
 _PYRIMIDINE_U: frozenset[str] = frozenset(
-    {"N1", "C2", "O2", "N3", "C4", "O4", "C5", "C6"}
+    {"N1", "C2", "O2", "N3", "C4", "O4", "C5", "C6", "H3", "H5", "H6"}
 )
-_PYRIMIDINE_T: frozenset[str] = _PYRIMIDINE_U | {"C7"}
+_PYRIMIDINE_T: frozenset[str] = (_PYRIMIDINE_U - {"H5"}) | {
+    "C7",
+    "H71",
+    "H72",
+    "H73",
+}
 
-# Standard CCD heavy-atom sets used when _chem_comp_atom and ccd_atoms are absent.
+# Standard wwPDB CCD atom sets (heavy atoms and hydrogens) used when
+# _chem_comp_atom and ccd_atoms are absent.
 _STANDARD_CCD_ATOMS: dict[str, frozenset[str]] = {
-    "GLY": _AA_BACKBONE,
-    "ALA": _AA_BACKBONE | {"CB"},
-    "VAL": _AA_BACKBONE | {"CB", "CG1", "CG2"},
-    "LEU": _AA_BACKBONE | {"CB", "CG", "CD1", "CD2"},
-    "ILE": _AA_BACKBONE | {"CB", "CG1", "CG2", "CD1"},
-    "PRO": _AA_BACKBONE | {"CB", "CG", "CD"},
-    "PHE": _AA_BACKBONE | {"CB", "CG", "CD1", "CD2", "CE1", "CE2", "CZ"},
-    "TYR": _AA_BACKBONE | {"CB", "CG", "CD1", "CD2", "CE1", "CE2", "CZ", "OH"},
+    "GLY": _AA_BACKBONE | {"HA2", "HA3"},
+    "ALA": _AA_BACKBONE | {"CB", "HA", "HB1", "HB2", "HB3"},
+    "VAL": _AA_BACKBONE
+    | {
+        "CB",
+        "CG1",
+        "CG2",
+        "HA",
+        "HB",
+        "HG11",
+        "HG12",
+        "HG13",
+        "HG21",
+        "HG22",
+        "HG23",
+    },
+    "LEU": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "CD1",
+        "CD2",
+        "HA",
+        "HB2",
+        "HB3",
+        "HG",
+        "HD11",
+        "HD12",
+        "HD13",
+        "HD21",
+        "HD22",
+        "HD23",
+    },
+    "ILE": _AA_BACKBONE
+    | {
+        "CB",
+        "CG1",
+        "CG2",
+        "CD1",
+        "HA",
+        "HB",
+        "HG12",
+        "HG13",
+        "HG21",
+        "HG22",
+        "HG23",
+        "HD11",
+        "HD12",
+        "HD13",
+    },
+    "PRO": (_AA_BACKBONE - {"H2"})
+    | {"CB", "CG", "CD", "HA", "HB2", "HB3", "HG2", "HG3", "HD2", "HD3"},
+    "PHE": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "CD1",
+        "CD2",
+        "CE1",
+        "CE2",
+        "CZ",
+        "HA",
+        "HB2",
+        "HB3",
+        "HD1",
+        "HD2",
+        "HE1",
+        "HE2",
+        "HZ",
+    },
+    "TYR": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "CD1",
+        "CD2",
+        "CE1",
+        "CE2",
+        "CZ",
+        "OH",
+        "HA",
+        "HB2",
+        "HB3",
+        "HD1",
+        "HD2",
+        "HE1",
+        "HE2",
+        "HH",
+    },
     "TRP": _AA_BACKBONE
-    | {"CB", "CG", "CD1", "CD2", "NE1", "CE2", "CE3", "CZ2", "CZ3", "CH2"},
-    "SER": _AA_BACKBONE | {"CB", "OG"},
-    "THR": _AA_BACKBONE | {"CB", "OG1", "CG2"},
-    "CYS": _AA_BACKBONE | {"CB", "SG"},
-    "SEC": _AA_BACKBONE | {"CB", "SE"},
-    "MET": _AA_BACKBONE | {"CB", "CG", "SD", "CE"},
-    "MSE": _AA_BACKBONE | {"CB", "CG", "SE", "CE"},
-    "ASN": _AA_BACKBONE | {"CB", "CG", "OD1", "ND2"},
-    "GLN": _AA_BACKBONE | {"CB", "CG", "CD", "OE1", "NE2"},
-    "ASP": _AA_BACKBONE | {"CB", "CG", "OD1", "OD2"},
-    "GLU": _AA_BACKBONE | {"CB", "CG", "CD", "OE1", "OE2"},
-    "LYS": _AA_BACKBONE | {"CB", "CG", "CD", "CE", "NZ"},
-    "ARG": _AA_BACKBONE | {"CB", "CG", "CD", "NE", "CZ", "NH1", "NH2"},
-    "HIS": _AA_BACKBONE | {"CB", "CG", "ND1", "CD2", "CE1", "NE2"},
+    | {
+        "CB",
+        "CG",
+        "CD1",
+        "CD2",
+        "NE1",
+        "CE2",
+        "CE3",
+        "CZ2",
+        "CZ3",
+        "CH2",
+        "HA",
+        "HB2",
+        "HB3",
+        "HD1",
+        "HE1",
+        "HE3",
+        "HZ2",
+        "HZ3",
+        "HH2",
+    },
+    "SER": _AA_BACKBONE | {"CB", "OG", "HA", "HB2", "HB3", "HG"},
+    "THR": _AA_BACKBONE
+    | {"CB", "OG1", "CG2", "HA", "HB", "HG1", "HG21", "HG22", "HG23"},
+    "CYS": _AA_BACKBONE | {"CB", "SG", "HA", "HB2", "HB3", "HG"},
+    "SEC": _AA_BACKBONE | {"CB", "SE", "HA", "HB2", "HB3", "HE"},
+    "MET": _AA_BACKBONE
+    | {"CB", "CG", "SD", "CE", "HA", "HB2", "HB3", "HG2", "HG3", "HE1", "HE2", "HE3"},
+    "MSE": _AA_BACKBONE
+    | {"CB", "CG", "SE", "CE", "HA", "HB2", "HB3", "HG2", "HG3", "HE1", "HE2", "HE3"},
+    "ASN": _AA_BACKBONE
+    | {"CB", "CG", "OD1", "ND2", "HA", "HB2", "HB3", "HD21", "HD22"},
+    "GLN": _AA_BACKBONE
+    | {"CB", "CG", "CD", "OE1", "NE2", "HA", "HB2", "HB3", "HG2", "HG3", "HE21", "HE22"},
+    "ASP": _AA_BACKBONE | {"CB", "CG", "OD1", "OD2", "HA", "HB2", "HB3", "HD2"},
+    "GLU": _AA_BACKBONE
+    | {"CB", "CG", "CD", "OE1", "OE2", "HA", "HB2", "HB3", "HG2", "HG3", "HE2"},
+    "LYS": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "CD",
+        "CE",
+        "NZ",
+        "HA",
+        "HB2",
+        "HB3",
+        "HG2",
+        "HG3",
+        "HD2",
+        "HD3",
+        "HE2",
+        "HE3",
+        "HZ1",
+        "HZ2",
+        "HZ3",
+    },
+    "ARG": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "CD",
+        "NE",
+        "CZ",
+        "NH1",
+        "NH2",
+        "HA",
+        "HB2",
+        "HB3",
+        "HG2",
+        "HG3",
+        "HD2",
+        "HD3",
+        "HE",
+        "HH11",
+        "HH12",
+        "HH21",
+        "HH22",
+    },
+    "HIS": _AA_BACKBONE
+    | {
+        "CB",
+        "CG",
+        "ND1",
+        "CD2",
+        "CE1",
+        "NE2",
+        "HA",
+        "HB2",
+        "HB3",
+        "HD1",
+        "HD2",
+        "HE1",
+        "HE2",
+    },
     "PYL": _AA_BACKBONE
     | {
         "CB",
@@ -156,8 +394,26 @@ _STANDARD_CCD_ATOMS: dict[str, frozenset[str]] = {
         "CE2",
         "CG2",
         "CB2",
+        "HA",
+        "HA2",
+        "HB12",
+        "HB2",
+        "HB22",
+        "HB3",
+        "HB32",
+        "HD2",
+        "HD22",
+        "HD3",
+        "HD32",
+        "HE2",
+        "HE22",
+        "HE3",
+        "HG2",
+        "HG22",
+        "HG3",
+        "HZ",
     },
-    "UNK": _AA_BACKBONE | {"CB", "CG"},
+    "UNK": _AA_BACKBONE | {"CB", "CG", "HA", "HB1", "HB2", "HG1", "HG2", "HG3"},
     "A": _RNA_BACKBONE | _PURINE_A,
     "G": _RNA_BACKBONE | _PURINE_G,
     "I": _RNA_BACKBONE | _PURINE_I,
@@ -169,9 +425,9 @@ _STANDARD_CCD_ATOMS: dict[str, frozenset[str]] = {
     "DC": _DNA_BACKBONE | _PYRIMIDINE_C,
     "DU": _DNA_BACKBONE | _PYRIMIDINE_U,
     "DT": _DNA_BACKBONE | _PYRIMIDINE_T,
-    "ACE": frozenset({"C", "O", "CH3"}),
-    "NME": frozenset({"N", "C"}),
-    "NH2": frozenset({"N"}),
+    "ACE": frozenset({"C", "O", "CH3", "H", "H1", "H2", "H3"}),
+    "NME": frozenset({"N", "C", "H1", "H2", "H3", "HN1", "HN2"}),
+    "NH2": frozenset({"N", "HN1", "HN2"}),
 }
 
 _INT_RANGE_RE = re.compile(r"^(\d+)-(\d+)$")
@@ -331,8 +587,144 @@ def _expected_symmetry_ops(request: Mapping[str, object]) -> int:
             raise ValidationError(
                 f"{context}: number_of_operations is required for H"
             )
+        for field in ("rotation_per_n_subunits", "rise_per_n_subunits"):
+            if not _present(request.get(field)):
+                raise ValidationError(f"{context}: {field} is required for H")
         return n_ops
     raise ValidationError(f"{context}: unsupported symmetry symbol {symbol!r}")
+
+
+_Transform = tuple[
+    tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]],
+    tuple[float, float, float],
+]
+
+_IDENTITY_TRANSFORM: _Transform = (
+    ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+    (0.0, 0.0, 0.0),
+)
+
+_OPER_MATRIX_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("matrix[1][1]", "matrix[1][2]", "matrix[1][3]"),
+    ("matrix[2][1]", "matrix[2][2]", "matrix[2][3]"),
+    ("matrix[3][1]", "matrix[3][2]", "matrix[3][3]"),
+)
+_OPER_VECTOR_KEYS: tuple[str, str, str] = ("vector[1]", "vector[2]", "vector[3]")
+
+
+def _parse_oper_transform(
+    row: Mapping[str, object], context: str, *, tol: float = 1e-3
+) -> _Transform | None:
+    """Parse and validate a proper rigid 3x4 operator from pdbx_struct_oper_list."""
+    all_keys = [k for r in _OPER_MATRIX_KEYS for k in r] + list(_OPER_VECTOR_KEYS)
+    present_keys = [k for k in all_keys if _present(row.get(k))]
+    if not present_keys:
+        return None
+    if len(present_keys) != len(all_keys):
+        missing = [k for k in all_keys if not _present(row.get(k))]
+        raise ValidationError(
+            f"{context}: incomplete rigid operator missing {', '.join(missing)}"
+        )
+    rot = (
+        (
+            _parse_float(row["matrix[1][1]"], f"{context}.matrix[1][1]"),
+            _parse_float(row["matrix[1][2]"], f"{context}.matrix[1][2]"),
+            _parse_float(row["matrix[1][3]"], f"{context}.matrix[1][3]"),
+        ),
+        (
+            _parse_float(row["matrix[2][1]"], f"{context}.matrix[2][1]"),
+            _parse_float(row["matrix[2][2]"], f"{context}.matrix[2][2]"),
+            _parse_float(row["matrix[2][3]"], f"{context}.matrix[2][3]"),
+        ),
+        (
+            _parse_float(row["matrix[3][1]"], f"{context}.matrix[3][1]"),
+            _parse_float(row["matrix[3][2]"], f"{context}.matrix[3][2]"),
+            _parse_float(row["matrix[3][3]"], f"{context}.matrix[3][3]"),
+        ),
+    )
+    vec = (
+        _parse_float(row["vector[1]"], f"{context}.vector[1]"),
+        _parse_float(row["vector[2]"], f"{context}.vector[2]"),
+        _parse_float(row["vector[3]"], f"{context}.vector[3]"),
+    )
+    # Check R^T R == I and det(R) == +1 (proper rotation, no reflection/scaling).
+    for i in range(3):
+        for j in range(3):
+            dot = sum(rot[k][i] * rot[k][j] for k in range(3))
+            expected = 1.0 if i == j else 0.0
+            if abs(dot - expected) > tol:
+                raise ValidationError(
+                    f"{context}: rotation matrix is not orthonormal "
+                    f"((R^T R)[{i + 1}][{j + 1}]={dot:.6f})"
+                )
+    det = (
+        rot[0][0] * (rot[1][1] * rot[2][2] - rot[1][2] * rot[2][1])
+        - rot[0][1] * (rot[1][0] * rot[2][2] - rot[1][2] * rot[2][0])
+        + rot[0][2] * (rot[1][0] * rot[2][1] - rot[1][1] * rot[2][0])
+    )
+    if abs(det - 1.0) > tol:
+        raise ValidationError(
+            f"{context}: rotation matrix must be proper (det=+1), got det={det:.6f}"
+        )
+    return rot, vec
+
+
+def _compose_transforms(a: _Transform, b: _Transform) -> _Transform:
+    """Return composition a @ b (apply b then a)."""
+    ra, ta = a
+    rb, tb = b
+    r = (
+        (
+            ra[0][0] * rb[0][0] + ra[0][1] * rb[1][0] + ra[0][2] * rb[2][0],
+            ra[0][0] * rb[0][1] + ra[0][1] * rb[1][1] + ra[0][2] * rb[2][1],
+            ra[0][0] * rb[0][2] + ra[0][1] * rb[1][2] + ra[0][2] * rb[2][2],
+        ),
+        (
+            ra[1][0] * rb[0][0] + ra[1][1] * rb[1][0] + ra[1][2] * rb[2][0],
+            ra[1][0] * rb[0][1] + ra[1][1] * rb[1][1] + ra[1][2] * rb[2][1],
+            ra[1][0] * rb[0][2] + ra[1][1] * rb[1][2] + ra[1][2] * rb[2][2],
+        ),
+        (
+            ra[2][0] * rb[0][0] + ra[2][1] * rb[1][0] + ra[2][2] * rb[2][0],
+            ra[2][0] * rb[0][1] + ra[2][1] * rb[1][1] + ra[2][2] * rb[2][1],
+            ra[2][0] * rb[0][2] + ra[2][1] * rb[1][2] + ra[2][2] * rb[2][2],
+        ),
+    )
+    t = (
+        ra[0][0] * tb[0] + ra[0][1] * tb[1] + ra[0][2] * tb[2] + ta[0],
+        ra[1][0] * tb[0] + ra[1][1] * tb[1] + ra[1][2] * tb[2] + ta[1],
+        ra[2][0] * tb[0] + ra[2][1] * tb[1] + ra[2][2] * tb[2] + ta[2],
+    )
+    return r, t
+
+
+def _transforms_close(a: _Transform, b: _Transform, tol: float = 1e-3) -> bool:
+    ra, ta = a
+    rb, tb = b
+    return all(
+        abs(ra[i][j] - rb[i][j]) <= tol for i in range(3) for j in range(3)
+    ) and all(abs(ta[i] - tb[i]) <= tol for i in range(3))
+
+
+def _dedup_transforms(
+    transforms: list[_Transform], tol: float = 1e-3
+) -> list[_Transform]:
+    unique: list[_Transform] = []
+    for tr in transforms:
+        if not any(_transforms_close(tr, existing, tol) for existing in unique):
+            unique.append(tr)
+    return unique
+
+
+def _is_closed_group(transforms: list[_Transform], tol: float = 1e-3) -> bool:
+    if not any(_transforms_close(tr, _IDENTITY_TRANSFORM, tol) for tr in transforms):
+        return False
+    for a in transforms:
+        for b in transforms:
+            prod = _compose_transforms(a, b)
+            if not any(_transforms_close(prod, c, tol) for c in transforms):
+                return False
+    return True
 
 
 def _validate_atom_identity(
@@ -760,6 +1152,13 @@ def _validate_block_semantics(
         raw_model = row.get("model_id")
         condition_model[cid] = str(raw_model) if _present(raw_model) else None
 
+    def _require_condition(cid: str, category: str) -> str:
+        if cid not in conditions:
+            raise ValidationError(
+                f"{category}: unknown condition_id {cid!r} not in ma_design_condition"
+            )
+        return conditions[cid]
+
     def _require_allowed_feature(
         cid: str, ctype: str, fid: str, category: str
     ) -> None:
@@ -780,7 +1179,7 @@ def _validate_block_semantics(
     for row in _rows(tables, "ma_design_position_restraint"):
         cid = str(row["condition_id"])
         fid = str(row["feature_id"])
-        ctype = conditions[cid]
+        ctype = _require_condition(cid, "ma_design_position_restraint")
         context = (
             f"ma_design_position_restraint (condition_id={cid}, feature_id={fid})"
         )
@@ -850,7 +1249,7 @@ def _validate_block_semantics(
     for row in _rows(tables, "ma_design_feature_condition"):
         cid = str(row["condition_id"])
         fid = str(row["feature_id"])
-        ctype = conditions[cid]
+        ctype = _require_condition(cid, "ma_design_feature_condition")
         context = (
             f"ma_design_feature_condition (condition_id={cid}, type={ctype!r}, feature_id={fid})"
         )
@@ -864,6 +1263,10 @@ def _validate_block_semantics(
                 f"{context}: condition type {ctype!r} does not belong in ma_design_feature_condition"
             )
         _require_allowed_feature(cid, ctype, fid, "ma_design_feature_condition")
+
+        if ctype in ("sequence", "sequence_allow", "sequence_disallow"):
+            if not _present(row.get("comp_id")):
+                raise ValidationError(f"{context}: {ctype} requires comp_id")
 
         has_prob = _present(row.get("probability"))
         if has_prob and ctype != "sequence_probability":
@@ -984,7 +1387,7 @@ def _validate_block_semantics(
         cid = str(row["condition_id"])
         f1 = str(row["feature_id_1"])
         f2 = str(row["feature_id_2"])
-        ctype = conditions[cid]
+        ctype = _require_condition(cid, "ma_design_pair_restraint")
         context = (
             f"ma_design_pair_restraint (condition_id={cid}, type={ctype!r}, "
             f"features=({f1}, {f2}))"
@@ -1066,7 +1469,7 @@ def _validate_block_semantics(
     for row in _rows(tables, "ma_design_symmetry"):
         cid = str(row["condition_id"])
         fid = str(row["feature_id"])
-        ctype = conditions[cid]
+        ctype = _require_condition(cid, "ma_design_symmetry")
         if ctype != "symmetry":
             raise ValidationError(
                 f"ma_design_symmetry (condition_id={cid}): expected condition type "
@@ -1086,9 +1489,12 @@ def _validate_block_semantics(
             )
         sym_requests[cid] = (row, expected_ops, ref_asyms)
 
-    operators: set[str] = {
-        str(r["id"]) for r in _rows(tables, "pdbx_struct_oper_list")
-    }
+    operators: set[str] = set()
+    oper_rows: dict[str, dict[str, object]] = {}
+    for r in _rows(tables, "pdbx_struct_oper_list"):
+        oid = str(r["id"])
+        operators.add(oid)
+        oper_rows[oid] = r
 
     # Pre-parse _pdbx_struct_assembly_gen grouped by assembly_id.
     assembly_gens: dict[str, list[tuple[set[str], set[str], set[tuple[str, ...]]]]] = {}
@@ -1110,9 +1516,31 @@ def _validate_block_semantics(
         assembly_gens.setdefault(asm_id, []).append((asyms, ref_op_ids, op_tuples))
 
     # Check requested symmetry against realized PDBx assembly generation.
+    parsed_oper_transforms: dict[str, _Transform | None] = {}
+
+    def _effective_transforms(
+        op_tuples: set[tuple[str, ...]], context: str
+    ) -> list[_Transform] | None:
+        transforms: list[_Transform] = []
+        for combo in sorted(op_tuples):
+            combo_tr = _IDENTITY_TRANSFORM
+            for oid in combo:
+                if oid not in parsed_oper_transforms:
+                    parsed_oper_transforms[oid] = _parse_oper_transform(
+                        oper_rows[oid],
+                        f"pdbx_struct_oper_list (id={oid})",
+                    )
+                tr = parsed_oper_transforms[oid]
+                if tr is None:
+                    return None
+                combo_tr = _compose_transforms(combo_tr, tr)
+            transforms.append(combo_tr)
+        return _dedup_transforms(transforms)
+
     for cid, (request, expected_ops, ref_asyms) in sym_requests.items():
         if not assembly_gens:
             continue
+        symbol = str(request["symbol"])
         ref_entity_counts: dict[str, int] = {}
         for asym_id in ref_asyms:
             eid = str(chains[asym_id])
@@ -1138,15 +1566,41 @@ def _validate_block_semantics(
             if not asm_ops:
                 continue
             matched_any = True
+            eff_transforms = _effective_transforms(
+                asm_ops, f"assembly_id={asm_id}"
+            )
+            n_distinct_ops = (
+                len(eff_transforms) if eff_transforms is not None else len(asm_ops)
+            )
             if asm_asyms <= ref_asyms:
-                if len(asm_ops) == expected_ops:
-                    consistent = True
-                else:
+                if n_distinct_ops != expected_ops:
                     observed_summary.append(
-                        f"assembly_id={asm_id}: {len(asm_ops)} ops on reference unit"
+                        f"assembly_id={asm_id}: {n_distinct_ops} distinct ops on reference unit"
                     )
+                elif (
+                    eff_transforms is not None
+                    and symbol in ("C", "D", "T", "O", "I")
+                    and not _is_closed_group(eff_transforms)
+                ):
+                    observed_summary.append(
+                        f"assembly_id={asm_id}: {n_distinct_ops} ops do not form a closed "
+                        f"proper point group containing identity"
+                    )
+                elif (
+                    eff_transforms is not None
+                    and symbol == "H"
+                    and not any(
+                        _transforms_close(tr, _IDENTITY_TRANSFORM)
+                        for tr in eff_transforms
+                    )
+                ):
+                    observed_summary.append(
+                        f"assembly_id={asm_id}: helical operations missing identity operator"
+                    )
+                else:
+                    consistent = True
             else:
-                has_valid_op_count = 1 <= len(asm_ops) <= expected_ops
+                has_valid_op_count = 1 <= n_distinct_ops <= expected_ops
                 has_enough_copies = all(
                     expanded_entity_counts.get(eid, 0) >= expected_ops * rcount
                     for eid, rcount in ref_entity_counts.items()
@@ -1155,12 +1609,18 @@ def _validate_block_semantics(
                     consistent = True
                 else:
                     observed_summary.append(
-                        f"assembly_id={asm_id}: {len(asm_ops)} ops on reference unit, "
+                        f"assembly_id={asm_id}: {n_distinct_ops} distinct ops on reference unit, "
                         f"expanded entity counts={expanded_entity_counts}"
                     )
-        if matched_any and not consistent:
+        if not matched_any:
             raise ValidationError(
-                f"ma_design_symmetry (condition_id={cid}, symbol={request['symbol']!r}): "
+                f"ma_design_symmetry (condition_id={cid}, symbol={symbol!r}): "
+                f"pdbx_struct_assembly_gen is present but no assembly references "
+                f"repeating unit chains {sorted(ref_asyms)}"
+            )
+        if not consistent:
+            raise ValidationError(
+                f"ma_design_symmetry (condition_id={cid}, symbol={symbol!r}): "
                 f"expected {expected_ops} symmetry operations, found {'; '.join(observed_summary)}"
             )
 

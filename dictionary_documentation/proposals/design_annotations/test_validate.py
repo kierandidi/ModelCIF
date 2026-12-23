@@ -1034,6 +1034,149 @@ def test_negative_d2_with_only_two_ops_and_negative_seq_num(
     )
 
 
+def test_positive_hydrogen_atom_and_other_enforcement(
+    dictionaries, tmp_path: Path
+) -> None:
+    full, companion, _ = dictionaries
+    # Valid CCD hydrogen atom names (e.g. SER HG) must pass without _chem_comp_atom,
+    # and enforcement='other' must validate against the dictionary.
+    base = _read_example("profile1_design_spec.cif")
+    with_h = base.replace("2 3 1 A 1 SER OG", "2 3 1 A 1 SER HG").replace(
+        "2 coordinate . 1 soft", "2 coordinate . 1 other"
+    )
+    path = _write_cif(tmp_path, "ser_hg_and_other_enforcement.cif", with_h)
+    validate_entry(path, full, companion)
+
+
+def test_negative_symmetry_group_and_helical_hardening(
+    dictionaries, tmp_path: Path
+) -> None:
+    full, companion, _ = dictionaries
+
+    # 1. Improper reflection matrix (det = -1) must be rejected.
+    improper_d2 = _D2_MATRICES[:3] + [
+        ("point symmetry operation", [[-1, 0, 0], [0, -1, 0], [0, 0, -1]])
+    ]
+    path_ref = _write_cif(
+        tmp_path,
+        "d2_reflection.cif",
+        _point_group_cif("d2_ref", "D", 2, improper_d2, oper_expression="(1-4)"),
+    )
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_ref,
+        full,
+        companion,
+        match="must be proper",
+    )
+
+    # 2. Duplicate identical operators masquerading as 4 distinct ops must fail.
+    dup_d2 = [
+        ("identity operation", [[1, 0, 0], [0, 1, 0], [0, 0, 1]]),
+        ("point symmetry operation", [[1, 0, 0], [0, 1, 0], [0, 0, 1]]),
+        ("point symmetry operation", [[1, 0, 0], [0, -1, 0], [0, 0, -1]]),
+        ("point symmetry operation", [[-1, 0, 0], [0, 1, 0], [0, 0, -1]]),
+    ]
+    path_dup = _write_cif(
+        tmp_path,
+        "d2_dup_ops.cif",
+        _point_group_cif("d2_dup", "D", 2, dup_d2, oper_expression="(1-4)"),
+    )
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_dup,
+        full,
+        companion,
+        match="3 distinct ops",
+    )
+
+    # 3. Four distinct proper rotations that are NOT closed under composition must fail.
+    non_closed_d2 = _D2_MATRICES[:3] + [
+        ("point symmetry operation", [[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    ]
+    path_nc = _write_cif(
+        tmp_path,
+        "d2_non_closed.cif",
+        _point_group_cif("d2_nc", "D", 2, non_closed_d2, oper_expression="(1-4)"),
+    )
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_nc,
+        full,
+        companion,
+        match="closed proper point group",
+    )
+
+    # 4. Deposited assembly_gen omitting the symmetry reference chain must fail.
+    disjoint = _read_example("profile5_cyclic.cif").replace(
+        "1 '1' A,B,C,D,L\n1 '3' A,B\n",
+        "1 '1' L\n",
+    )
+    path_disjoint = _write_cif(tmp_path, "c3_disjoint_asm.cif", disjoint)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_disjoint,
+        full,
+        companion,
+        match="no assembly references repeating unit chains",
+    )
+
+    # 5. Helical symmetry missing rotation_per_n_subunits must fail.
+    helical_no_rot = _read_example("profile6_helical.cif").replace(
+        "1 1 1 H 1 90 2 1 no 4", "1 1 1 H 1 . 2 1 no 4"
+    )
+    path_h = _write_cif(tmp_path, "helix_missing_rot.cif", helical_no_rot)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_h,
+        full,
+        companion,
+        match="rotation_per_n_subunits is required for H",
+    )
+
+
+def test_negative_sequence_missing_comp_id_and_unknown_condition_id(
+    dictionaries, tmp_path: Path
+) -> None:
+    full, companion, _ = dictionaries
+
+    # Missing comp_id on a 'sequence' condition must fail.
+    missing_comp = _read_example("profile1_design_spec.cif").replace(
+        "1 1 1 SER", "1 1 1 ."
+    )
+    path_comp = _write_cif(tmp_path, "seq_missing_comp.cif", missing_comp)
+    _expect_raises(
+        ValidationError,
+        validate_entry,
+        path_comp,
+        full,
+        companion,
+        match="sequence requires comp_id",
+    )
+
+    # Direct semantic validation with an unknown condition_id must raise
+    # ValidationError rather than raw KeyError.
+    import gemmi
+    from validate import _tables_from_block, _validate_block_semantics
+
+    bad_cid = _read_example("profile1_design_spec.cif").replace(
+        "1 1 1 SER", "1 999 1 SER"
+    )
+    block = gemmi.cif.read_string(bad_cid)[0]
+    _expect_raises(
+        ValidationError,
+        _validate_block_semantics,
+        block,
+        _tables_from_block(block),
+        match="unknown condition_id '999'",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Pytest fixture and standalone CLI entrypoint
 # ---------------------------------------------------------------------------
@@ -1064,6 +1207,7 @@ _ALL_TESTS = [
     test_positive_multiblock_entry,
     test_positive_unplaced_c3_entity_instance_companion,
     test_positive_and_negative_non_poly_atom_feature,
+    test_positive_hydrogen_atom_and_other_enforcement,
     test_negative_duplicate_metric_link_tuple,
     test_negative_helical_zero_divisor,
     test_negative_coordinate_restraint_on_residue_feature,
@@ -1073,6 +1217,8 @@ _ALL_TESTS = [
     test_negative_split_probability_sum_exceeds_one,
     test_negative_fixture_expectations_missing_refold_and_helical_sign,
     test_negative_d2_with_only_two_ops_and_negative_seq_num,
+    test_negative_symmetry_group_and_helical_hardening,
+    test_negative_sequence_missing_comp_id_and_unknown_condition_id,
 ]
 
 
