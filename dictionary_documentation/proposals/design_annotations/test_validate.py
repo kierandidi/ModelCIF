@@ -263,8 +263,8 @@ _pdbx_struct_assembly_gen.asym_id_list
 
 def test_worked_examples_pass(dictionaries, tmp_path: Path) -> None:
     full, companion, _ = dictionaries
-    if len(EXAMPLES) != 6:
-        raise AssertionError(f"Expected 6 examples, found {len(EXAMPLES)}")
+    if len(EXAMPLES) != 7:
+        raise AssertionError(f"Expected 7 examples, found {len(EXAMPLES)}")
     for path in EXAMPLES:
         validate_fixture_expectations(path, validate_entry(path, full, companion))
 
@@ -276,7 +276,7 @@ def test_validate_has_no_asserts_and_works_under_python_O(dictionaries, tmp_path
         raise AssertionError("validate.py must not contain assert statements")
 
     proc = subprocess.run([sys.executable, "-O", str(HERE / "validate.py"), str(dict_path)], capture_output=True, text=True)
-    if proc.returncode != 0 or len([l for l in proc.stdout.splitlines() if l.startswith("PASS ")]) != 6:
+    if proc.returncode != 0 or len([l for l in proc.stdout.splitlines() if l.startswith("PASS ")]) != 7:
         raise AssertionError(f"python -O validate.py failed (rc={proc.returncode}):\n{proc.stdout}\n{proc.stderr}")
 
     bad = _write_cif(tmp_path, "bad_atom_opt.cif", _read_example("profile1_design_spec.cif").replace("2 3 1 A 1 SER OG", "2 3 1 A 1 SER BAD"))
@@ -689,6 +689,47 @@ def test_negative_sequence_missing_comp_id_and_unknown_condition_id(dictionaries
     _expect_raises(ValidationError, _validate_block_semantics, block, _tables_from_block(block), match="unknown condition_id '999'")
 
 
+def test_future_proofing_additions(dictionaries, tmp_path: Path) -> None:
+    full, companion, dict_path = dictionaries
+    base = _read_example("profile7_future_proofing.cif")
+    validate_entry(_write_cif(tmp_path, "fp_ok.cif", base), full, companion, profile="companion")
+
+    # Composite item-linked groups present in built dictionary for all 4 selector categories.
+    dict_text = Path(dict_path).read_text()
+    for prefix in (
+        "ma_poly_residue_range_feature:struct_asym:1",
+        "ma_poly_atom_feature:entity_poly_seq:2",
+        "ma_non_poly_atom_feature:pdbx_entity_nonpoly:2",
+        "ma_branched_atom_feature:pdbx_entity_branch_list:2",
+        "ma_branched_atom_feature:chem_comp_atom:3",
+    ):
+        if prefix not in dict_text:
+            raise AssertionError(f"Missing composite item-linked group {prefix!r} in {dict_path}")
+
+    # Branched atom selector negatives: bad atom, bad monomer num (caught by dict), composite mismatch (caught by semantics), non-branched entity_type.
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_bad_atom.cif", base.replace("1 3 3 C 1 NAG C1", "1 3 3 C 1 NAG BAD")), full, companion, profile="companion", match="not a valid atom for comp_id 'NAG'")
+    _expect_raises((ihm.dictionary.ValidatorError, ValidationError), validate_entry, _write_cif(tmp_path, "fp_bad_num.cif", base.replace("1 3 3 C 1 NAG C1", "1 3 3 C 9 NAG C1")), full, companion, profile="companion")
+    comp_mismatch = (
+        base.replace("NAG 'D-saccharide, beta linking'\n", "NAG 'D-saccharide, beta linking'\nMAN 'D-saccharide, alpha linking'\n")
+        .replace("3 2 NAG n\n", "3 2 MAN n\n")
+        .replace("1 3 3 C 1 NAG C1", "1 3 3 C 2 NAG C1")
+    )
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_bad_monomer_tuple.cif", comp_mismatch), full, companion, profile="companion", match="not found in pdbx_entity_branch_list")
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_bad_et.cif", base.replace("3 atom branched 'Glycan NAG 1 C1 and O4'", "3 atom polymer 'Glycan NAG 1 C1 and O4'")), full, companion, profile="companion", match="entity_type 'branched'")
+
+    # segment_anchor_mode negatives: multi-residue anchor and non-expandable_segment condition.
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_multi_anchor.cif", base.replace("1 1 1 A 1 1", "1 1 1 A 1 2")), full, companion, profile="companion", match="single-residue anchor")
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_bad_mode_type.cif", base.replace("2 4 4 YES . . .", "2 4 4 YES . . replace")), full, companion, profile="companion", match="only allowed for expandable_segment")
+
+    # Negative weight and negative tolerance rejected.
+    _expect_raises((ihm.dictionary.ValidatorError, ValidationError), validate_entry, _write_cif(tmp_path, "fp_neg_weight.cif", base.replace("2 distance . 1 soft 2.5", "2 distance . 1 soft -1.0")), full, companion, profile="companion")
+    _expect_raises((ihm.dictionary.ValidatorError, ValidationError), validate_entry, _write_cif(tmp_path, "fp_neg_tol.cif", base.replace("1 3 2 1.0 2.0 3.0 0.5", "1 3 2 1.0 2.0 3.0 -0.2")), full, companion, profile="companion")
+
+    # distance_reduction rejected on covalent_bond.
+    cov_bad = base.replace("2 distance . 1 soft 2.5", "2 covalent_bond . 1 hard .").replace("1 2 2 3 1.3 3.5 ANY minimum", "1 2 2 3 . . ANY minimum")
+    _expect_raises(ValidationError, validate_entry, _write_cif(tmp_path, "fp_bad_red.cif", cov_bad), full, companion, profile="companion", match="distance_reduction is only valid for distance")
+
+
 if pytest is not None:
 
     @pytest.fixture(scope="module")
@@ -723,6 +764,7 @@ _ALL_TESTS = [
     test_negative_d2_with_only_two_ops_and_negative_seq_num,
     test_negative_symmetry_group_and_helical_hardening,
     test_negative_sequence_missing_comp_id_and_unknown_condition_id,
+    test_future_proofing_additions,
 ]
 
 

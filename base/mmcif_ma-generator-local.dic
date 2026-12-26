@@ -26,3 +26,4 @@ mmcif_pdbx-def-pdb-ilg.dic          ../mmcif_pdbx/base/mmcif_pdbx-def-pdb-ilg.di
 #mmcif_ma core
 mmcif_ma-core.dic                   mmcif_ma-core.dic                                           extend . .
 mmcif_ma-design-annotations.dic     mmcif_ma-design-annotations.dic                             extend . .
+mmcif_ma-design-annotations-ilg.dic mmcif_ma-design-annotations-ilg.dic                         extend . .

@@ -39,7 +39,8 @@ _ALLOWED_FEATURE_TYPES: dict[str, frozenset[str]] = {
     **dict.fromkeys(
         (
             "sequence", "sequence_allow", "sequence_disallow", "sequence_probability",
-            "n_terminus", "c_terminus", "secondary_structure", "na_secondary_structure",
+            "n_terminus", "c_terminus", "five_prime_end", "three_prime_end",
+            "secondary_structure", "na_secondary_structure",
             "expandable_segment", "coordinate_source", "base_pair",
         ),
         _RES,
@@ -395,6 +396,11 @@ def _validate_block_semantics(
         for r in _rows(tables, "pdbx_entity_nonpoly")
         if _present(r.get("entity_id")) and _present(r.get("comp_id"))
     }
+    branched_monomers: set[tuple[str, int, str]] = set()
+    for row in _rows(tables, "pdbx_entity_branch_list"):
+        eid = str(row["entity_id"])
+        num = _parse_int(row["num"], f"pdbx_entity_branch_list (entity_id={eid}, comp_id={row['comp_id']})", min_val=1)
+        branched_monomers.add((eid, num, str(row["comp_id"])))
     residues: set[tuple[str, int, str]] = set()
     entity_seq_nums: dict[str, set[int]] = {}
     for row in _rows(tables, "entity_poly_seq"):
@@ -410,13 +416,15 @@ def _validate_block_semantics(
         block_chem_comp_atoms.setdefault(row["comp_id"], set()).add(row["atom_id"])
     model_ids = {str(r["ordinal_id"]) for r in _rows(tables, "ma_model_list")}
 
-    # Feature list and selection resolution across all 6 selection categories.
+    # Feature list and selection resolution across all 7 selection categories.
     features: dict[str, str] = {}
+    feature_entity_types: dict[str, str] = {}
     for row in _rows(tables, "ma_feature_list"):
         fid = str(row["feature_id"])
         if fid in features:
             raise ValidationError(f"ma_feature_list: duplicate feature_id {fid!r}")
         features[fid] = row["feature_type"]
+        feature_entity_types[fid] = str(row.get("entity_type", ""))
 
     residue_positions: dict[str, set[tuple[str, int]]] = {}
     entity_instance_asyms: dict[str, set[str]] = {}
@@ -497,6 +505,33 @@ def _validate_block_semantics(
             f"ma_non_poly_atom_feature (feature_id={fid}, asym_id={asym_id}, comp_id={comp_id})",
         )
 
+    for row in _rows(tables, "ma_branched_atom_feature"):
+        fid = str(row["feature_id"])
+        seen_features.add(fid)
+        _require_feature_kind(fid, "atom", "ma_branched_atom_feature")
+        if feature_entity_types.get(fid) != "branched":
+            raise ValidationError(
+                f"ma_branched_atom_feature (feature_id={fid}): expected ma_feature_list.entity_type 'branched', "
+                f"got {feature_entity_types.get(fid)!r}"
+            )
+        asym_id = row["asym_id"]
+        eid = str(_require_chain(asym_id, row["entity_id"], fid, "ma_branched_atom_feature"))
+        if entity_types.get(eid) != "branched":
+            raise ValidationError(
+                f"ma_branched_atom_feature (feature_id={fid}): entity {eid!r} has type {entity_types.get(eid)!r}, expected 'branched'"
+            )
+        num = _parse_int(row["num"], f"ma_branched_atom_feature (feature_id={fid}).num", min_val=1)
+        comp_id = str(row["comp_id"])
+        if (eid, num, comp_id) not in branched_monomers:
+            raise ValidationError(
+                f"ma_branched_atom_feature (feature_id={fid}): monomer (entity={eid!r}, num={num}, comp_id={comp_id!r}) "
+                f"not found in pdbx_entity_branch_list"
+            )
+        _validate_atom_identity(
+            comp_id, row["atom_id"], block_chem_comp_atoms, ccd_atoms,
+            f"ma_branched_atom_feature (feature_id={fid}, asym_id={asym_id}, num={num}, comp_id={comp_id})",
+        )
+
     for row in _rows(tables, "ma_atom_feature"):
         fid = str(row["feature_id"])
         seen_features.add(fid)
@@ -537,6 +572,8 @@ def _validate_block_semantics(
             raise ValidationError(f"ma_design_condition (condition_id={cid}, type={ctype!r}): expected {expected_col} for condition type {ctype!r}")
         condition_is_restraint[cid] = has_restraint
         condition_model[cid] = str(row["model_id"]) if _present(row.get("model_id")) else None
+        if _present(row.get("weight")):
+            _parse_float(row.get("weight"), f"ma_design_condition (condition_id={cid}).weight", min_val=0.0)
 
     def _require_condition(cid: str, cat: str) -> str:
         if cid not in conditions:
@@ -573,6 +610,8 @@ def _validate_block_semantics(
                 _parse_int(row.get("frame_group_id"), f"{ctx}.frame_group_id", min_val=1)
             else:
                 raise ValidationError(f"{ctx}: frame_group_id is only allowed for internal_coordinate, got {row.get('frame_group_id')!r}")
+        if _present(row.get("tolerance")):
+            _parse_float(row.get("tolerance"), f"{ctx}.tolerance", min_val=0.0)
 
     # Template mappings for coordinate_source.
     template_mappings: dict[str, tuple[str, int, int]] = {}
@@ -634,6 +673,16 @@ def _validate_block_semantics(
         lmax = _parse_int(row.get("length_max"), f"{ctx}.length_max", min_val=0) if has_lmax else None
         if lmin is not None and lmax is not None and lmin > lmax:
             raise ValidationError(f"{ctx}: require length_min <= length_max, got {lmin}..{lmax}")
+        if _present(row.get("segment_anchor_mode")):
+            mode = str(row["segment_anchor_mode"])
+            if ctype != "expandable_segment":
+                raise ValidationError(f"{ctx}: segment_anchor_mode is only allowed for expandable_segment, got {ctype!r}")
+            if mode in ("insert_before", "insert_after"):
+                selected = residue_positions.get(fid, set())
+                if len(selected) != 1:
+                    raise ValidationError(
+                        f"{ctx}: segment_anchor_mode={mode!r} requires a single-residue anchor feature, got {len(selected)} positions"
+                    )
 
         has_mapping = _present(row.get("template_mapping_id"))
         if ctype == "coordinate_source" or has_mapping:
@@ -682,6 +731,8 @@ def _validate_block_semantics(
             raise ValidationError(f"{ctx}: require distance_lower_limit <= distance_upper_limit, got {lower}..{upper}")
         if ctype == "distance" and has_target == (has_lower or has_upper):
             raise ValidationError(f"{ctx}: distance restraint requires either target_distance or distance_lower_limit/distance_upper_limit (not both and not neither)")
+        if _present(row.get("distance_reduction")) and ctype not in ("distance", "other"):
+            raise ValidationError(f"{ctx}: distance_reduction is only valid for distance or other pair restraints, got {ctype!r}")
 
     # Metric links (_ma_design_metric_link).
     seen_links: set[tuple[str, str, str]] = set()
@@ -889,8 +940,8 @@ def main(argv: list[str] | None = None) -> int:
         full = ihm.dictionary.read(dictionary)
     companion = companion_dictionary(full)
     examples = sorted(Path(__file__).parent.glob("profile*.cif"))
-    if len(examples) != 6:
-        raise ValidationError(f"Expected 6 worked examples, found {len(examples)}")
+    if len(examples) != 7:
+        raise ValidationError(f"Expected 7 worked examples, found {len(examples)}")
     for example in examples:
         block = validate_entry(example, full, companion)
         validate_fixture_expectations(example, block)

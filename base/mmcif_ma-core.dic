@@ -3187,6 +3187,7 @@ save__ma_data.content_type
       'reference database'          'reference database used'
       'intermediate backbone'       'backbone coordinates generated for protein design'
       'intermediate sequence'       'sequences generated for protein design'
+      'design conditions'           'design condition requests and restraint definitions'
       'model quality assessment scores'    'model quality assessment scores'
       'energy estimate'             'energy estimate'
       'experimental validation'     'experimental validation'
